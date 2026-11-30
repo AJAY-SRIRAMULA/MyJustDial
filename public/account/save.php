@@ -44,6 +44,11 @@ if (!$isAdminSave && !isActiveMemberRecord($member['active'])) {
     exit('This member account is not active.');
 }
 
+$photoPermissions = $section === 'profile' ? membershipPhotoPermissions(membershipDashboardSettings($pdo, (int)$member['subscription_id'])) : [];
+if ($section === 'profile' && !in_array(true, $photoPermissions, true)) {
+    http_response_code(403);
+    exit('Profile image uploads are disabled for this membership.');
+}
 $formName = membershipAccountForm($pdo, $member, $section, $formName);
 $fieldQuery = $pdo->prepare('SELECT * FROM form_fields WHERE form_name = ? ORDER BY field_order, field_id');
 $fieldQuery->execute([$formName]);
@@ -75,6 +80,7 @@ foreach ($configured as $field) {
     if ((string)($field['field_input_view'] ?? '1') === '0') continue;
     if ($type === 'html' && $name === 'widget_bootstrap_theme_form_agree_terms_conditions' && empty($submitted['terms_accepted'])) $errors[] = 'Accept the terms and conditions to continue.';
     if ($name === '' || in_array($type, ['submit','html','section','captcha','honeypot','help_alert'], true)) continue;
+    if ($section === 'profile' && in_array($name, ['profile_photo','profile_logo'], true) && !$photoPermissions[$name === 'profile_photo' ? 'photo' : 'logo']) continue;
     if ($type === 'file') {
         if ((int)$field['field_required'] && empty($_FILES['uploads']['name'][$name])) $errors[] = 'Choose a file for ' . $name . '.';
         continue;
@@ -221,6 +227,10 @@ foreach ($configured as $configuredField) {
     if (formFieldInternalType((string)$configuredField['field_type']) !== 'file') continue;
     $fieldName = (string)$configuredField['field_name'];
     if ($fieldName === '') continue;
+    if ($section === 'profile' && in_array($fieldName, ['profile_photo','profile_logo'], true) && !$photoPermissions[$fieldName === 'profile_photo' ? 'photo' : 'logo']) {
+        if (!empty($_FILES['uploads']['name'][$fieldName])) $errors[] = 'This image upload is disabled for your membership.';
+        continue;
+    }
     $fieldMeta = json_decode((string)($configuredField['json_meta'] ?? '{}'), true);
     if (!is_array($fieldMeta)) $fieldMeta = [];
     $isDefaultUpload = in_array($fieldName, $defaultFieldNames, true);
@@ -367,7 +377,23 @@ if (is_array($widgetSubmittedFields)) {
         $metaUpdates[$fieldName] = trim((string)$fieldValue);
     }
 }
-if ($alternateDestination) {
+if ($section === 'profile' && $destination[0] === 'users_photo' && $destination[1] === 'photo_id') {
+    // Images are saved by the dedicated upload handler; never insert a dummy image row.
+    [$direct, $metadata] = splitDestinationFields($destination[2], $destination[1], array_replace($metaUpdates, $updates));
+    // Image storage and ownership columns are managed exclusively by the upload handler.
+    if ($direct) throw new DomainException('Image record fields must be changed using the image upload controls.');
+    if ($metadata) {
+        $record = memberPhotoDestinationRecord($pdo, $memberId, $photoPermissions, true);
+        if (!$record) throw new DomainException('Upload a profile photo or logo before saving additional image details.');
+        foreach ($metadata as $key => $value) {
+            $q = $pdo->prepare('SELECT meta_id FROM users_meta WHERE `database` = ? AND database_id = ? AND `key` = ? ORDER BY meta_id DESC LIMIT 1');
+            $q->execute(['users_photo', $record['photo_id'], $key]);
+            $id = $q->fetchColumn();
+            if ($id) $pdo->prepare('UPDATE users_meta SET value = ? WHERE meta_id = ?')->execute([$value, $id]);
+            else $pdo->prepare('INSERT INTO users_meta (`database`, database_id, `key`, value, date_added) VALUES (?, ?, ?, ?, ?)')->execute(['users_photo', $record['photo_id'], $key, $value, date('YmdHis')]);
+        }
+    }
+} elseif ($alternateDestination) {
     saveConfiguredMemberRecord($pdo, $destination, $memberId, $updates, $metaUpdates);
 } else {
     [$matchedWidget, $metaUpdates] = splitDestinationFields($destination[2], $destination[1], $metaUpdates);

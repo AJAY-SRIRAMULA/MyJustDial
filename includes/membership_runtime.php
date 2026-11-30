@@ -28,3 +28,26 @@ function membershipAccountForm(PDO $pdo, array $member, string $section, string 
     }
     return resolveMemberFormName($pdo, $fallback);
 }
+
+// Use the same metadata source and defaults as the Membership Plans Manager.
+function membershipDashboardSettings(PDO $pdo, int $planId): array {
+    require_once __DIR__ . '/membership_plans.php';
+    return $planId > 0 ? mpMeta($pdo, $planId) : [];
+}
+function membershipDashboardEnabled(array $settings, string $key): bool {
+    return (string)($settings[$key] ?? '0') === '1';
+}
+
+function membershipPhotoPermissions(array $settings): array {
+    return ['photo' => (string)($settings['show_profile_photo'] ?? '1') === '1',
+            'logo' => (string)($settings['show_logo_upload'] ?? '1') === '1'];
+}
+function memberPhotoDestinationRecord(PDO $pdo, int $memberId, array $permissions, bool $lock = false): ?array {
+    foreach (['photo', 'logo'] as $type) {
+        if (empty($permissions[$type])) continue;
+        $q = $pdo->prepare('SELECT * FROM users_photo WHERE user_id = ? AND type = ? ORDER BY photo_id DESC LIMIT 1' . ($lock ? ' FOR UPDATE' : ''));
+        $q->execute([$memberId, $type]);
+        if ($row = $q->fetch(PDO::FETCH_ASSOC)) return $row;
+    }
+    return null;
+}

@@ -3,6 +3,11 @@ $componentMember = $componentContext['member'] ?? null;
 $componentPdo = $componentContext['pdo'] ?? null;
 $componentPreview = !empty($componentContext['preview']) || !is_array($componentMember) || empty($componentMember['user_id']);
 $componentBaseUrl = rtrim((string)($componentContext['base_url'] ?? ''), '/');
+$componentPermissions = ['photo' => true, 'logo' => true];
+if (is_array($componentMember) && $componentPdo instanceof PDO) {
+    require_once __DIR__ . '/../includes/membership_runtime.php';
+    $componentPermissions = membershipPhotoPermissions(membershipDashboardSettings($componentPdo, (int)($componentMember['subscription_id'] ?? 0)));
+}
 $componentPhoto = '';
 $componentLogo = '';
 
@@ -29,20 +34,20 @@ $componentEndpoint = $componentBaseUrl . '/public/account/profile-photo-action.p
     <h2>Upload Profile Photo</h2>
     <div class="mjd-profile-accepted">ACCEPTED FORMATS: JPG, GIF, PNG &amp; WEBP</div>
     <div class="mjd-profile-upload-grid">
-        <section class="mjd-profile-upload-card">
+        <?php if ($componentPermissions['photo']): ?><section class="mjd-profile-upload-card">
             <h3>Profile Photo</h3>
             <p>Recommended Size: 400x400 pixels</p>
             <div class="mjd-profile-image-frame"><img data-image-preview="photo" src="<?= e($componentPhoto) ?>" alt="Profile Photo"<?= $componentPhoto === '' ? ' hidden' : '' ?>><span data-image-empty="photo"<?= $componentPhoto !== '' ? ' hidden' : '' ?>>Profile Photo</span></div>
             <input class="mjd-profile-file" type="file" accept=".jpg,.jpeg,.gif,.png,.webp,image/jpeg,image/gif,image/png,image/webp" data-file-input="photo"<?= $componentPreview ? ' disabled' : '' ?>>
             <div class="mjd-profile-actions"><button type="button" data-change="photo"<?= $componentPreview ? ' disabled' : '' ?>>Change Photo</button><button type="button" class="mjd-profile-delete" data-delete="photo"<?= $componentPreview || $componentPhoto === '' ? ' disabled' : '' ?>>⊗ Delete</button></div>
-        </section>
-        <section class="mjd-profile-upload-card">
+        </section><?php endif; ?>
+        <?php if ($componentPermissions['logo']): ?><section class="mjd-profile-upload-card">
             <h3>Profile Logo</h3>
             <p>Recommended Size: 400x400 pixels</p>
             <div class="mjd-profile-image-frame"><img data-image-preview="logo" src="<?= e($componentLogo) ?>" alt="Profile Logo"<?= $componentLogo === '' ? ' hidden' : '' ?>><span data-image-empty="logo"<?= $componentLogo !== '' ? ' hidden' : '' ?>>Profile Logo</span></div>
             <input class="mjd-profile-file" type="file" accept=".jpg,.jpeg,.gif,.png,.webp,image/jpeg,image/gif,image/png,image/webp" data-file-input="logo"<?= $componentPreview ? ' disabled' : '' ?>>
             <div class="mjd-profile-actions"><button type="button" data-change="logo"<?= $componentPreview ? ' disabled' : '' ?>>Change Logo</button><button type="button" class="mjd-profile-delete" data-delete="logo"<?= $componentPreview || $componentLogo === '' ? ' disabled' : '' ?>>⊗ Delete</button></div>
-        </section>
+        </section><?php endif; ?>
     </div>
     <div class="mjd-profile-upload-message" role="status" aria-live="polite"></div>
 </div>

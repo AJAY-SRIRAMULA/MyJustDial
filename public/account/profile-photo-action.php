@@ -49,12 +49,16 @@ if (!in_array($imageType, ['photo', 'logo'], true)) {
     profilePhotoResponse(false, 'Invalid image type.', [], 400);
 }
 
-$memberQuery = $pdo->prepare('SELECT user_id, active FROM users_data WHERE user_id = ? LIMIT 1');
+$memberQuery = $pdo->prepare('SELECT user_id, active, subscription_id FROM users_data WHERE user_id = ? LIMIT 1');
 $memberQuery->execute([$memberId]);
 $member = $memberQuery->fetch(PDO::FETCH_ASSOC);
 if (!$member || (!$isAdminAction && !isActiveMemberRecord($member['active']))) {
     profilePhotoResponse(false, 'Member account is not available.', [], 403);
 }
+
+require_once __DIR__ . '/../../includes/membership_runtime.php';
+$permissions = membershipPhotoPermissions(membershipDashboardSettings($pdo, (int)$member['subscription_id']));
+if (!$permissions[$imageType]) profilePhotoResponse(false, 'This image upload is disabled for your membership.', [], 403);
 
 $existingQuery = $pdo->prepare('SELECT photo_id, file FROM users_photo WHERE user_id = ? AND type = ? ORDER BY photo_id DESC LIMIT 1');
 $existingQuery->execute([$memberId, $imageType]);

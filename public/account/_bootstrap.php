@@ -46,6 +46,9 @@ $profileImage = memberFieldValue($pdo, $member, 'profile_photo');
 $member['profile_photo_url'] = $profileImage;
 $member['profile_logo_url'] = memberFieldValue($pdo, $member, 'profile_logo');
 $progress = 75;
+$member['dashboard_settings'] = membershipDashboardSettings($pdo, (int)$member['subscription_id']);
+$member['photo_permissions'] = membershipPhotoPermissions($member['dashboard_settings']);
+if ($section === 'profile' && !in_array(true, $member['photo_permissions'], true)) redirect('/public/account/home.php' . ($isAdminPreview ? '?admin_member=' . $memberId : ''));
 
 function memberAccountHeader(array $member, string $section, array $config, bool $isAdminPreview): void
 {
@@ -111,7 +114,7 @@ function memberAccountHeader(array $member, string $section, array $config, bool
             <a href="<?= e($links['home']) ?>" class="<?= $section === 'home' ? 'selected' : '' ?>"><i class="fa fa-home"></i> My Dashboard</a>
             <details class="member-sidebar-group" open><summary><i class="fa fa-id-card"></i> Manage Listing <i class="fa fa-caret-down member-sidebar-caret"></i></summary>
                 <a href="<?= e($links['contact']) ?>" class="<?= $section === 'contact' ? 'selected' : '' ?>">– Contact Details</a>
-                <a href="<?= e($links['profile']) ?>" class="<?= $section === 'profile' ? 'selected' : '' ?>">– Profile Photo</a>
+                <?php if (in_array(true, $member['photo_permissions'], true)): ?><a href="<?= e($links['profile']) ?>" class="<?= $section === 'profile' ? 'selected' : '' ?>">– Profile Photo</a><?php endif; ?>
                 <a href="<?= e($links['listing']) ?>" class="<?= $section === 'listing' ? 'selected' : '' ?>">– Listing Details</a>
                 <a href="<?= e($links['about']) ?>" class="<?= $section === 'about' ? 'selected' : '' ?>">– About Me</a>
             </details>
@@ -123,12 +126,14 @@ function memberAccountHeader(array $member, string $section, array $config, bool
         </aside>
         <main class="member-account-main">
             <?php if ($accountFlash): ?><div class="member-account-alert <?= e($accountFlash['type']) ?>"><?= e($accountFlash['message']) ?></div><?php endif; ?>
+            <?php if (membershipDashboardEnabled($member['dashboard_settings'], 'show_dashboard_steps')): ?>
             <div class="member-section-tabs">
                 <a class="<?= $section === 'contact' ? 'active' : 'complete' ?>" href="<?= e($links['contact']) ?>"><i class="fa fa-check-circle-o"></i> Contact Details</a>
-                <a class="<?= $section === 'profile' ? 'active' : 'pending' ?>" href="<?= e($links['profile']) ?>"><i class="fa fa-picture-o"></i> Profile Photo</a>
+                <?php if (in_array(true, $member['photo_permissions'], true)): ?><a class="<?= $section === 'profile' ? 'active' : 'pending' ?>" href="<?= e($links['profile']) ?>"><i class="fa fa-picture-o"></i> Profile Photo</a><?php endif; ?>
                 <a class="<?= $section === 'listing' ? 'active' : 'complete' ?>" href="<?= e($links['listing']) ?>"><i class="fa fa-check-circle-o"></i> Listing Details</a>
                 <a class="<?= $section === 'about' ? 'active' : 'pending' ?>" href="<?= e($links['about']) ?>"><i class="fa fa-exclamation-circle"></i> About Me</a>
             </div>
+            <?php endif; ?>
     <?php
 }
 
@@ -170,7 +175,11 @@ function renderMemberConfiguredForm(PDO $pdo, array $member, string $formName, s
         $configuredDestination = configuredFormDestination($pdo, $formName, 'users_data', 'user_id');
         [$destinationTable, $destinationKey, $destinationColumns] = $configuredDestination;
         if ($destinationTable !== 'users_data') {
-            if ($destinationKey === 'user_id') {
+            if ($section === 'profile' && $destinationTable === 'users_photo' && $destinationKey === 'photo_id') {
+                $record = memberPhotoDestinationRecord($pdo, (int)$member['user_id'], $member['photo_permissions']);
+                $recordQuery = $pdo->prepare('SELECT * FROM users_photo WHERE photo_id = ? AND user_id = ?');
+                $recordQuery->execute([$record['photo_id'] ?? null, (int)$member['user_id']]);
+            } elseif ($destinationKey === 'user_id') {
                 $recordQuery = $pdo->prepare("SELECT * FROM `$destinationTable` WHERE user_id = ? LIMIT 2");
                 $recordQuery->execute([(int)$member['user_id']]);
             } else {
@@ -214,6 +223,7 @@ function renderMemberConfiguredForm(PDO $pdo, array $member, string $formName, s
             if ((string)($field['field_input_view'] ?? '1') === '0') continue;
             $name = trim((string)$field['field_name']);
             $type = formFieldInternalType((string)$field['field_type']);
+            if ($section === 'profile' && in_array($name, ['profile_photo','profile_logo'], true) && !$member['photo_permissions'][$name === 'profile_photo' ? 'photo' : 'logo']) continue;
             $label = trim(strip_tags((string)$field['field_text']));
             $displayClass = preg_replace('/[^a-zA-Z0-9 _-]/', '', (string)($field['display_class'] ?? ''));
             $inputClass = preg_replace('/[^a-zA-Z0-9 _-]/', '', (string)($field['input_class'] ?? ''));

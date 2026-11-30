@@ -63,6 +63,7 @@ if ($serviceId) {
 $profileId = filter_input(INPUT_GET, 'profile', FILTER_VALIDATE_INT) ?: 0;
 $articleId = filter_input(INPUT_GET, 'article', FILTER_VALIDATE_INT) ?: 0;
 $results = [];
+$highlightPlans = [];
 $sortOptions = ['recent'=>membershipPrioritySql() . ', u.featured DESC, u.user_id DESC','name_asc'=>'u.first_name ASC,u.last_name ASC,u.user_id ASC','name_desc'=>'u.first_name DESC,u.last_name DESC,u.user_id DESC'];
 $sort = directoryText($_GET, 'sort');
 if (!isset($sortOptions[$sort])) $sort = 'recent';
@@ -148,7 +149,7 @@ if ($profileId > 0 && tableExists($pdo, 'users_data')) {
     $total = (int)$count->fetchColumn();
     $page = min($page,max(1,(int)ceil($total/12)));
     $offset = ($page-1)*12;
-    $sql = "SELECT u.user_id, u.first_name, u.last_name, u.company, u.city, u.state_ln,
+    $sql = "SELECT u.user_id, u.subscription_id, u.first_name, u.last_name, u.company, u.city, u.state_ln,
                    u.search_description, u.about_me, CASE WHEN EXISTS (SELECT 1 FROM subscription_types mp WHERE mp.subscription_id=u.subscription_id AND mp.show_phone=0) THEN '' ELSE u.phone_number END AS phone_number, u.zip_code, u.country_ln,
                    (SELECT p.file FROM users_photo p WHERE p.user_id = u.user_id AND p.type = 'photo' ORDER BY p.photo_id DESC LIMIT 1) AS profile_photo,
                 (SELECT p.original FROM users_photo p WHERE p.user_id = u.user_id AND p.type = 'photo' ORDER BY p.photo_id DESC LIMIT 1) AS profile_photo_original
@@ -159,6 +160,13 @@ if ($profileId > 0 && tableExists($pdo, 'users_data')) {
     $statement = $pdo->prepare($sql);
     $statement->execute($parameters);
     $results = $statement->fetchAll();
+    require_once __DIR__ . "/../includes/membership_plans.php";
+    foreach ($results as $row) {
+        $planId = (int)$row["subscription_id"];
+        if ($planId > 0 && !array_key_exists($planId, $highlightPlans)) {
+            $highlightPlans[$planId] = mpMeta($pdo, $planId);
+        }
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -286,8 +294,22 @@ if ($profileId > 0 && tableExists($pdo, 'users_data')) {
                                 $avatar = $baseUrl.'/assets/images/directory-avatar.svg';
                                 $photo = memberPhotoUrl((string)$listing['profile_photo'],(string)$listing['profile_photo_original']);
                                 $profileUrl = $baseUrl.'/public/member.php?id='.$id;
+                                $highlight = $highlightPlans[(int)$listing['subscription_id']] ?? [];
+                                $highlightEnabled = (string)($highlight['_member_results_highlight'] ?? '0') === '1';
+                                $color = static function ($value, $fallback) {
+                                    return preg_match('/^#[0-9a-f]{6}$/iD', (string)$value) ? $value : $fallback;
+                                };
+                                $border = $color($highlight['_highlight_border_color'] ?? '', '#e6b400');
+                                $textColor = $color($highlight['_highlight_text_color'] ?? '', '#222222');
+                                $width = max(0, min(20, (int)($highlight['_highlight_border_width'] ?? 2)));
+                                $radius = max(0, min(100, (int)($highlight['_highlight_border_radius'] ?? 4)));
+                                $font = max(8, min(60, (int)($highlight['_highlight_font_size'] ?? 14)));
+                                $message = (string)($highlight['_highlight_text_message'] ?? 'Featured');
+                                $bottom = ($highlight['_highlight_text_position'] ?? 'top') === 'bottom';
+                                $highlightStyle = "--highlight-border:{$border};--highlight-width:{$width}px;--highlight-radius:{$radius}px;--highlight-color:{$textColor};--highlight-font:{$font}px";
                             ?>
-                                <article class="directory-member">
+                                <article class="directory-member<?= $highlightEnabled ? ' directory-member-highlighted' : '' ?>"<?= $highlightEnabled ? ' style="'.e($highlightStyle).'"' : '' ?>>
+                                    <?php if ($highlightEnabled && !$bottom && $message !== ''): ?><div class="directory-highlight-message directory-highlight-top"><span><?= e($message) ?></span></div><?php endif; ?>
                                     <a class="member-avatar" href="<?= e($profileUrl) ?>"><img src="<?= e($photo ?: $avatar) ?>" data-fallback="<?= e($avatar) ?>" onerror="this.onerror=null;this.src=this.dataset.fallback" alt=""></a>
                                     <div class="member-info">
                                         <button class="member-save" type="button" data-member="<?= $id ?>" aria-pressed="false">▮ SAVE</button>
@@ -300,6 +322,7 @@ if ($profileId > 0 && tableExists($pdo, 'users_data')) {
                                         <a class="message-button" href="<?= e($baseUrl) ?>/public/member.php?id=<?= $id ?>&amp;view=message">Send Message</a>
                                         <?php if ($listing['phone_number']): ?><button class="phone-button" type="button" data-phone="<?= e($listing['phone_number']) ?>">☎ See Phone Number</button><?php endif; ?>
                                     </div>
+                                    <?php if ($highlightEnabled && $bottom && $message !== ''): ?><div class="directory-highlight-message directory-highlight-bottom"><span><?= e($message) ?></span></div><?php endif; ?>
                                 </article>
                             <?php endforeach; ?>
                             <?php if (!$results): ?><p>No matching listings were found.</p><?php endif; ?>

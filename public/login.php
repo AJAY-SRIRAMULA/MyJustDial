@@ -2,6 +2,7 @@
 require __DIR__ . '/../includes/bootstrap.php';
 require __DIR__ . '/../includes/public_website.php';
 require __DIR__ . '/../includes/public_forms.php';
+require_once __DIR__ . '/../includes/login_widgets.php';
 
 $settings = getPublicWebsiteSettings($pdo);
 $baseUrl = $config['base_url'];
@@ -130,7 +131,10 @@ $bannerImage = $baseUrl . '/public/assets/images/hero-lake.jpg';
                     <div class="login-message" role="alert"><?= e($error) ?></div>
                 <?php endif; ?>
 
-                <?= renderPublicLoginForm($pdo, $loginShortcode, csrfToken(), $email) ?>
+                <?php $loginWidget = memberLoginWidget($pdo, MEMBER_LOGIN_PARENT_WIDGET); ?>
+                <?= $loginWidget
+                    ? renderStandaloneLoginWidget($pdo, $loginWidget, $email)
+                    : renderPublicLoginForm($pdo, $loginShortcode, csrfToken(), $email) ?>
 
                 <div class="login-signup">
                     Don't Have an Account? <a href="<?= e($baseUrl) ?>/public/membership.php">Get Listed<br>Today</a>

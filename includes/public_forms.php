@@ -858,7 +858,7 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
     return ['ok' => true, 'message' => $shortcode === 'newsletter_modal_signup' ? 'Thank you! Your newsletter signup has been saved.' : 'Thank you! Your message has been sent successfully.'];
 }
 
-function renderPublicLoginForm(PDO $pdo, string $shortcode, string $csrfToken, string $email = ''): string
+function renderPublicLoginForm(PDO $pdo, string $shortcode, string $csrfToken, string $email = '', ?string $action = null): string
 {
     $form = getPublicFormByShortcode($pdo, $shortcode);
     $shortcodeKey = $shortcode;
@@ -877,7 +877,7 @@ function renderPublicLoginForm(PDO $pdo, string $shortcode, string $csrfToken, s
         return '<div class="login-message" role="alert">The Member Login Form is not available. Please create it in Admin → Toolbox → Form Manager.</div>';
     }
 
-    $html = '<form class="public-login-form" method="post" action="' . e($_SERVER['PHP_SELF'] ?? '') . '">';
+    $html = '<form class="public-login-form" method="post" action="' . e($action ?? ($_SERVER['PHP_SELF'] ?? '')) . '">';
     $html .= '<input type="hidden" name="public_form_shortcode" value="' . e($shortcodeKey) . '">';
     $html .= '<input type="hidden" name="csrf_token" value="' . e($csrfToken) . '">';
     $html .= '<div class="public-form-honeypot" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden;"><label>Leave this field empty<input type="text" name="website_address" tabindex="-1" autocomplete="off" data-fake-filler-ignore="true" hidden></label></div>';

@@ -153,3 +153,52 @@
 #newsletter-dialog .public-form-field input{margin:0;min-height:52px;padding:14px 17px;font-size:18px;background:#fff;border-radius:11px}
 #newsletter-dialog .public-form-submit{min-height:63px;font-size:22px;font-weight:600;border-radius:16px;margin:0 0 8px}
 @media(max-width:600px){#newsletter-dialog{margin:24px auto auto;padding:16px}#newsletter-dialog h2{font-size:24px}#newsletter-dialog .public-form-submit{font-size:18px}}
+
+/* Membership-configured diagonal corner ribbon, scoped to highlighted results. */
+.directory-page .directory-results .directory-member.directory-member-highlighted {
+    position: relative;
+    overflow: hidden;
+    border: var(--highlight-width) solid var(--highlight-border);
+    border-radius: var(--highlight-radius);
+}
+.directory-page .directory-list .directory-member.directory-member-highlighted {
+    padding: 14px 14px 16px;
+    margin-bottom: 16px;
+    min-height: 0;
+}
+.directory-highlight-message {
+    position: absolute;
+    left: 0;
+    width: 140px;
+    height: 140px;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 2;
+}
+.directory-highlight-top { top: 0; }
+.directory-highlight-bottom { bottom: 0; }
+.directory-highlight-message span {
+    position: absolute;
+    left: -45px;
+    width: 190px;
+    padding: 7px 0;
+    background: var(--highlight-border);
+    color: var(--highlight-color);
+    font-size: var(--highlight-font);
+    font-weight: 700;
+    line-height: 1.15;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-sizing: border-box;
+}
+.directory-highlight-top span { top: 32px; transform: rotate(-45deg); }
+.directory-highlight-bottom span { bottom: 32px; transform: rotate(45deg); }
+@media (max-width: 520px) {
+    .directory-page .directory-list .directory-member.directory-member-highlighted { padding: 10px; }
+    .directory-highlight-message { width: 95px; height: 95px; }
+    .directory-highlight-message span { width: 130px; left: -31px; padding: 4px 0; font-size: min(var(--highlight-font), 14px); }
+    .directory-highlight-top span { top: 22px; }
+    .directory-highlight-bottom span { bottom: 22px; }
+}

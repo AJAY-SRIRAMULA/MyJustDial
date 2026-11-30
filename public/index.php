@@ -7,6 +7,8 @@ $settings = getPublicWebsiteSettings($pdo);
 $baseUrl = $config['base_url'];
 require_once __DIR__ . '/../includes/directory_search.php';
 require_once __DIR__ . '/../includes/membership_runtime.php';
+require_once __DIR__ . '/../includes/login_widgets.php';
+$homeLoginWidget = empty($_SESSION['member_id']) ? memberLoginWidget($pdo, MEMBER_LOGIN_CHILD_WIDGET) : null;
 $members = [];
 
 if (tableExists($pdo, 'users_data')) {
@@ -54,6 +56,9 @@ $memberProfileUrl = static function (array $member) use ($baseUrl): string {
     $websiteCssVersion = is_file($websiteCssPath) ? filemtime($websiteCssPath) : time();
 ?>
     <link rel="stylesheet" href="<?= e($baseUrl) ?>/public/assets/css/website.css?v=<?= (int)$websiteCssVersion ?>">
+    <?php if ($homeLoginWidget): ?>
+        <link rel="stylesheet" href="<?= e($baseUrl) ?>/public/assets/css/login.css?v=<?= (int)filemtime(__DIR__ . '/assets/css/login.css') ?>">
+    <?php endif; ?>
     <style>
         :root {
             --primary: <?= e($settings['primary_color']) ?>;
@@ -155,6 +160,15 @@ $memberProfileUrl = static function (array $member) use ($baseUrl): string {
                 </a>
             </div>
         </section>
+
+        <?php if ($homeLoginWidget): ?>
+            <section class="site-container" aria-label="Member login" style="padding: 24px 0">
+                <div class="login-card">
+                    <h2>Member Login</h2>
+                    <?= renderStandaloneLoginWidget($pdo, $homeLoginWidget) ?>
+                </div>
+            </section>
+        <?php endif; ?>
 
         <section class="homepage-content">
             <div class="site-container">

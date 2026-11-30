@@ -9,9 +9,9 @@ $logoUrl = $settings['logo_url'];
 $phoneNumber = $settings['contact_phone'] ?: '1-800-555-5555';
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
-$form = getPublicFormByShortcode($pdo, 'listing_password_retrieval');
+$form = getPublicFormByShortcode($pdo, '[form=password_retrieval]');
 $message = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $form && ($_POST['public_form_shortcode'] ?? '') === 'listing_password_retrieval') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $form && ($_POST['public_form_shortcode'] ?? '') === '[form=password_retrieval]') {
     try { $message = passwordResetRequest($pdo,$form); }
     catch (Throwable $e) { error_log('Password retrieval failed: '.$e->getMessage()); $message = 'Unable to process the request. Please try again later.'; }
 }
@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $form && ($_POST['public_form_short
 <main class="login-content"><div class="login-card">
 <h2><?= e($form['form_title'] ?? 'Password Retrieval') ?></h2>
 <?php if ($message !== ''): ?><div class="retrieval-message" role="status"><?= e($message) ?></div><?php endif; ?>
-<?php if ($form): ?><?= renderPublicForm($pdo,'listing_password_retrieval',csrfToken()) ?><?php else: ?><p>Password retrieval form is not configured.</p><?php endif; ?>
+<?php if ($form): ?><?= renderPublicForm($pdo,'[form=password_retrieval]',csrfToken()) ?><?php else: ?><p>Password retrieval form is not configured.</p><?php endif; ?>
 <div class="login-signup"><a href="<?= e($baseUrl) ?>/public/login.php">Back to Login Page</a></div>
 </div></main>
     <footer class="public-footer">

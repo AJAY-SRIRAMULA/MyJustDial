@@ -35,7 +35,7 @@
 .member-dashboard-cards>section { min-height:260px; padding:0 18px 18px; }
 .member-dashboard-cards h2 { margin:0 -18px 18px; padding:12px 16px; background:#f0f0f0; color:#596675; font-size:15px; font-weight:600; }
 .member-dashboard-cards a { display:block; margin:12px 6px; padding:10px; border-radius:6px; background:#0b8b73; color:#fff; text-align:center; text-decoration:none; font-size:12px; font-weight:700; }
-.member-dashboard-cards>section:nth-child(2) a { background:transparent; color:#2878c7; text-align:left; }
+.member-dashboard-cards>.member-details-card a { background:transparent; color:#2878c7; text-align:left; }
 .member-qr-placeholder { width:120px; height:120px; margin:12px auto; display:flex; align-items:center; justify-content:center; border:8px solid #182f47; color:#182f47; font-size:28px; font-weight:700; }
 .member-dashboard-cards p { text-align:center; color:#536174; }
 .member-section-caption { margin:4px 0 12px 12px; color:#657487; font-size:13px; }
