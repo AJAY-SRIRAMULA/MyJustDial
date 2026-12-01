@@ -1,4 +1,5 @@
 <?php
+if (isset($_GET['change'])) { require __DIR__ . '/account/change-membership.php'; return; }
 require __DIR__ . '/../includes/bootstrap.php';
 require __DIR__ . '/../includes/public_website.php';
 

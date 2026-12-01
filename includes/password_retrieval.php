@@ -30,12 +30,26 @@ function passwordResetRequest(PDO $pdo, array $form): string
         $pdo->prepare('INSERT INTO password_retrieval_sessions (user_token,retrieval_session_token) VALUES (?,?) ON DUPLICATE KEY UPDATE retrieval_session_token=VALUES(retrieval_session_token)')->execute([$key,$now.':'.($now+1800).':'.$digest]);
         $pdo->commit();
     } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-    $origin = rtrim(getenv('MYJUSTDIAL_RESET_ORIGIN') ?: 'http://localhost', '/');
-    $url = $origin . $GLOBALS['config']['base_url'] . '/public/password-reset.php?uid='.$id.'&token='.$token;
-    if (!@mail($member['email'], 'Reset your member password', "Open this link within 30 minutes to reset your password:\n".$url."\nIf you did not request this, ignore this message.")) {
-        error_log('Password retrieval: mail delivery failed. Configure PHP mail transport.');
-    }
-    return $generic;
+  $origin = rtrim(
+    getenv('MYJUSTDIAL_RESET_ORIGIN') ?: 'http://localhost',
+    '/'
+);
+
+$url = $origin . $GLOBALS['config']['base_url']
+    . '/public/password-reset.php?uid=' . $id
+    . '&token=' . $token;
+
+require_once __DIR__ . '/mailer.php';
+
+$emailSent = sendPasswordResetEmail($member['email'], $url);
+
+if ($emailSent) {
+    error_log('Password retrieval: Email sent successfully.');
+} else {
+    error_log('Password retrieval: Email delivery failed.');
+}
+
+return $generic;
 }
 
 function passwordResetComplete(PDO $pdo, int $id, string $token, string $password): bool

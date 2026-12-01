@@ -34,3 +34,21 @@ coverage/
 .cache/
 
 database/*.sql
+
+# Private keys and sensitive certificates
+*.key
+*.pfx
+*.p12
+*.pem
+*.crt
+
+# Allow public CA certificate bundle
+!certificates/cacert.pem
+
+# Local email and payment configuration
+config/mail.local.php
+config/smtp.local.php
+config/razorpay.local.php
+
+# Allow environment variable template
+!.env.example

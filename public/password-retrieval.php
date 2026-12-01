@@ -11,7 +11,13 @@ header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
 $form = getPublicFormByShortcode($pdo, '[form=password_retrieval]');
 $message = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $form && ($_POST['public_form_shortcode'] ?? '') === '[form=password_retrieval]') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST'
+    && $form
+    && in_array(
+        $_POST['public_form_shortcode'] ?? '',
+        ['password_retrieval', '[form=password_retrieval]'],
+        true
+    )) {
     try { $message = passwordResetRequest($pdo,$form); }
     catch (Throwable $e) { error_log('Password retrieval failed: '.$e->getMessage()); $message = 'Unable to process the request. Please try again later.'; }
 }

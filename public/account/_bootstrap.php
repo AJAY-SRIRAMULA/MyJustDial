@@ -109,7 +109,7 @@ function memberAccountHeader(array $member, string $section, array $config, bool
                 <a class="view-public-listing" href="<?= e($publicListingUrl) ?>">View Public Listing <i class="fa fa-external-link"></i></a>
                 <b>Member ID #<?= (int)$member['user_id'] ?></b>
                 <small>Plan: <?= e((string)($member['subscription_name'] ?? 'Membership')) ?></small>
-                <a class="change-plan" href="<?= e($base) ?>/public/membership.php">Change Membership Plan</a>
+                <a class="change-plan" href="<?= e($base) ?>/public/membership.php?change=1">Change Membership Plan</a>
             </div>
             <a href="<?= e($links['home']) ?>" class="<?= $section === 'home' ? 'selected' : '' ?>"><i class="fa fa-home"></i> My Dashboard</a>
             <details class="member-sidebar-group" open><summary><i class="fa fa-id-card"></i> Manage Listing <i class="fa fa-caret-down member-sidebar-caret"></i></summary>
@@ -126,7 +126,7 @@ function memberAccountHeader(array $member, string $section, array $config, bool
         </aside>
         <main class="member-account-main">
             <?php if ($accountFlash): ?><div class="member-account-alert <?= e($accountFlash['type']) ?>"><?= e($accountFlash['message']) ?></div><?php endif; ?>
-            <?php if (membershipDashboardEnabled($member['dashboard_settings'], 'show_dashboard_steps')): ?>
+<?php if ($section !== 'membership' && membershipDashboardEnabled($member['dashboard_settings'], 'show_dashboard_steps')): ?>
             <div class="member-section-tabs">
                 <a class="<?= $section === 'contact' ? 'active' : 'complete' ?>" href="<?= e($links['contact']) ?>"><i class="fa fa-check-circle-o"></i> Contact Details</a>
                 <?php if (in_array(true, $member['photo_permissions'], true)): ?><a class="<?= $section === 'profile' ? 'active' : 'pending' ?>" href="<?= e($links['profile']) ?>"><i class="fa fa-picture-o"></i> Profile Photo</a><?php endif; ?>

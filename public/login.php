@@ -22,7 +22,7 @@ if (isset($_GET['logout'])) {
             $_SESSION['admin_name'] = (string) ($_SESSION['admin_impersonation']['admin_name'] ?? '');
         }
         unset($_SESSION['member_id'], $_SESSION['member_email'], $_SESSION['member_name'], $_SESSION['is_impersonating'], $_SESSION['admin_impersonation']);
-        redirect('/admin/search-members.php');
+        redirect('/public/index.php');
     }
     unset($_SESSION['member_id'], $_SESSION['member_email'], $_SESSION['member_name'], $_SESSION['is_impersonating']);
     session_regenerate_id(true);
