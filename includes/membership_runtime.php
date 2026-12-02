@@ -38,6 +38,12 @@ function membershipDashboardEnabled(array $settings, string $key): bool {
     return (string)($settings[$key] ?? '0') === '1';
 }
 
+// Optional member forms default to enabled, matching the plan editor defaults.
+function membershipAccountSectionEnabled(array $settings, string $section): bool {
+    $keys = ['listing' => 'show_listing_details', 'about' => 'show_about_tab'];
+    return !isset($keys[$section]) || (string)($settings[$keys[$section]] ?? '1') === '1';
+}
+
 function membershipPhotoPermissions(array $settings): array {
     return ['photo' => (string)($settings['show_profile_photo'] ?? '1') === '1',
             'logo' => (string)($settings['show_logo_upload'] ?? '1') === '1'];

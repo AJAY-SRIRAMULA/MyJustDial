@@ -39,8 +39,8 @@ memberAccountHeader($member, $section, $config, $isAdminPreview);
         <h2><i class="fa fa-id-card-o"></i> Manage Listing</h2>
         <a href="<?= e($config['base_url']) ?>/public/account/contact.php">Basic Information</a>
         <?php if (in_array(true, $member['photo_permissions'], true)): ?><a href="<?= e($config['base_url']) ?>/public/account/profile.php">Profile Photo</a><?php endif; ?>
-        <a href="<?= e($config['base_url']) ?>/public/account/listing.php">Additional Details</a>
-        <a href="<?= e($config['base_url']) ?>/public/account/about.php">About Me</a>
+        <?php if (membershipAccountSectionEnabled($dashboardSettings, 'listing')): ?><a href="<?= e($config['base_url']) ?>/public/account/listing.php">Additional Details</a><?php endif; ?>
+        <?php if (membershipAccountSectionEnabled($dashboardSettings, 'about')): ?><a href="<?= e($config['base_url']) ?>/public/account/about.php">About Me</a><?php endif; ?>
     </section>
     <?php endif; ?>
 

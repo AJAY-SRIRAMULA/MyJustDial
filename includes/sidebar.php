@@ -67,7 +67,7 @@ $sidebarGroups = [
             ['label' => 'Forms Inbox'],
             ['label' => 'Email Outbox'],
             ['label' => 'Compose Email'],
-            ['label' => 'Email Templates'],
+            ['label' => 'Email Templates', 'url' => $config['base_url'] . '/admin/emails/email-templates.php', 'active' => $activeMenu === 'emails'],
             ['label' => 'Send Newsletter'],
             ['label' => 'Email Accounts'],
             ['label' => 'View Contacts']

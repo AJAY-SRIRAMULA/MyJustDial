@@ -1,6 +1,7 @@
 <?php
-function sendPasswordResetEmail(string $recipient, string $url): bool
+function sendApplicationEmail(string $recipient, string $subject, string $body, bool $html = false): bool
 {
+    if (getenv('MYJUSTDIAL_MAIL_DRY_RUN') === '1') { error_log('Email dry run: delivery skipped.'); return true; }
     try {
         $localPath = __DIR__ . '/../config/config.local.php';
         $local = is_file($localPath) ? require $localPath : [];
@@ -11,8 +12,8 @@ function sendPasswordResetEmail(string $recipient, string $url): bool
             error_log('Password retrieval SMTP: missing configuration or PHP cURL SMTP support.');
             return false;
         }
-        $body = "Hello,\r\n\r\nWe received a request to reset your MyJustDial password.\r\nOpen the following link within 30 minutes:\r\n" . $url . "\r\n\r\nIf you did not request this, ignore this message.\r\n\r\nMyJustDial Team";
-        $message = 'Date: ' . date(DATE_RFC2822) . "\r\nFrom: MyJustDial <" . $sender . ">\r\nTo: <" . $recipient . ">\r\nSubject: Reset your MyJustDial password\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($body), 76, "\r\n");
+        if (preg_match('/[\r\n]/', $subject)) return false;
+        $message = 'Date: ' . date(DATE_RFC2822) . "\r\nFrom: MyJustDial <" . $sender . ">\r\nTo: <" . $recipient . ">\r\nSubject: =?UTF-8?B?" . base64_encode($subject) . "?=\r\nMIME-Version: 1.0\r\nContent-Type: " . ($html ? 'text/html' : 'text/plain') . "; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($body), 76, "\r\n");
         $stream = fopen('php://temp', 'w+b');
         fwrite($stream, $message);
         rewind($stream);
@@ -50,4 +51,9 @@ function sendPasswordResetEmail(string $recipient, string $url): bool
         error_log('Password retrieval SMTP: configuration or transport failure.');
         return false;
     }
+}
+
+function sendPasswordResetEmail(string $recipient, string $url): bool {
+    $body = "Hello,\r\n\r\nWe received a request to reset your MyJustDial password.\r\nOpen the following link within 30 minutes:\r\n" . $url . "\r\n\r\nIf you did not request this, ignore this message.\r\n\r\nMyJustDial Team";
+    return sendApplicationEmail($recipient,'Reset your MyJustDial password',$body);
 }

@@ -796,10 +796,10 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
             $check->execute([$profileMemberId]);
             if (!$check->fetchColumn()) throw new RuntimeException('Member unavailable.');
             $trusted = $profileReview ? ['user_id'=>$profileMemberId,'member_id'=>(int)($_SESSION['member_id']??0),'review_status'=>0,'review_added'=>date('YmdHis'),'review_token'=>bin2hex(random_bytes(16)),'ip'=>$_SERVER['REMOTE_ADDR']??'','formname'=>$form['form_name']] : ['token'=>bin2hex(random_bytes(16)),'date_added'=>date('YmdHis'),'status'=>'New','formname'=>$form['form_name'],'origin_ip'=>$_SERVER['REMOTE_ADDR']??''];
-            if ($profileReview && $destinationTable === 'users_reviews') {
-                // Legacy enum has no unspecified value; require explicit choice rather than invent it.
-                if (!isset($matched['gender']) || !in_array($matched['gender'], ['male','female'],true)) throw new RuntimeException('Review gender is required by the legacy schema.');
-            }
+            // if ($profileReview && $destinationTable === 'users_reviews') {
+            //     // Legacy enum has no unspecified value; require explicit choice rather than invent it.
+            //     if (!isset($matched['gender']) || !in_array($matched['gender'], ['male','female'],true)) throw new RuntimeException('Review gender is required by the legacy schema.');
+            // }
             unset($unmatched['__profile_member_id']);
             $matched = array_replace($matched,array_intersect_key($trusted,array_flip($writableColumns)));
             if ($profileReview && $destinationTable === 'users_reviews') { foreach ($matched as $k=>$v) if (str_starts_with($k,'rating_') && !in_array((string)$v,['1','2','3','4','5'],true)) throw new RuntimeException('Invalid review rating.'); }

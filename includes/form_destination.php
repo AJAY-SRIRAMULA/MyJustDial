@@ -171,11 +171,21 @@ function insertDynamicDestination(PDO $pdo, array $destination, array $direct, ?
     $query = $pdo->prepare('SELECT COLUMN_NAME, EXTRA, IS_NULLABLE, COLUMN_DEFAULT, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?');
     $query->execute([$table]);
     foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $column) {
-        $name = $column['COLUMN_NAME'];
-        if (!preg_match('/auto_increment|generated/i', $column['EXTRA']) && $column['IS_NULLABLE'] === 'NO' && $column['COLUMN_DEFAULT'] === null && !array_key_exists($name, $direct)) {
-            $direct[$name] = destinationMissingValue($column);
-        }
+    $name = $column['COLUMN_NAME'];
+
+    // Allow MySQL to handle omitted legacy review gender.
+    if ($review
+        && $table === 'users_reviews'
+        && $name === 'gender'
+        && $column['DATA_TYPE'] === 'enum'
+        && !array_key_exists($name, $direct)) {
+        continue;
     }
+
+    if (!preg_match('/auto_increment|generated/i', $column['EXTRA']) && $column['IS_NULLABLE'] === 'NO' && $column['COLUMN_DEFAULT'] === null && !array_key_exists($name, $direct)) {
+        $direct[$name] = destinationMissingValue($column);
+    }
+}
     $names = array_map(static fn($n) => '`' . str_replace('`', '``', $n) . '`', array_keys($direct));
     $pdo->prepare("INSERT INTO `$table` (" . implode(',', $names) . ') VALUES (' . implode(',', array_fill(0, count($names), '?')) . ')')->execute(array_map(static fn($v) => is_array($v) ? json_encode($v, JSON_THROW_ON_ERROR) : $v, array_values($direct)));
     $id = $explicitId ?? (int)$pdo->lastInsertId();

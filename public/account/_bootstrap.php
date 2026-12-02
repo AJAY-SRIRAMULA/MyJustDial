@@ -48,6 +48,7 @@ $member['profile_logo_url'] = memberFieldValue($pdo, $member, 'profile_logo');
 $progress = 75;
 $member['dashboard_settings'] = membershipDashboardSettings($pdo, (int)$member['subscription_id']);
 $member['photo_permissions'] = membershipPhotoPermissions($member['dashboard_settings']);
+if (!membershipAccountSectionEnabled($member['dashboard_settings'], $section)) redirect('/public/account/home.php' . ($isAdminPreview ? '?admin_member=' . $memberId : ''));
 if ($section === 'profile' && !in_array(true, $member['photo_permissions'], true)) redirect('/public/account/home.php' . ($isAdminPreview ? '?admin_member=' . $memberId : ''));
 
 function memberAccountHeader(array $member, string $section, array $config, bool $isAdminPreview): void
@@ -115,8 +116,8 @@ function memberAccountHeader(array $member, string $section, array $config, bool
             <details class="member-sidebar-group" open><summary><i class="fa fa-id-card"></i> Manage Listing <i class="fa fa-caret-down member-sidebar-caret"></i></summary>
                 <a href="<?= e($links['contact']) ?>" class="<?= $section === 'contact' ? 'selected' : '' ?>">– Contact Details</a>
                 <?php if (in_array(true, $member['photo_permissions'], true)): ?><a href="<?= e($links['profile']) ?>" class="<?= $section === 'profile' ? 'selected' : '' ?>">– Profile Photo</a><?php endif; ?>
-                <a href="<?= e($links['listing']) ?>" class="<?= $section === 'listing' ? 'selected' : '' ?>">– Listing Details</a>
-                <a href="<?= e($links['about']) ?>" class="<?= $section === 'about' ? 'selected' : '' ?>">– About Me</a>
+                <?php if (membershipAccountSectionEnabled($member['dashboard_settings'], 'listing')): ?><a href="<?= e($links['listing']) ?>" class="<?= $section === 'listing' ? 'selected' : '' ?>">– Listing Details</a><?php endif; ?>
+                <?php if (membershipAccountSectionEnabled($member['dashboard_settings'], 'about')): ?><a href="<?= e($links['about']) ?>" class="<?= $section === 'about' ? 'selected' : '' ?>">– About Me</a><?php endif; ?>
             </details>
             <a href="<?= e($base) ?>/public/search.php"><i class="fa fa-check-square-o"></i> Manage Leads</a>
             <a href="<?= e($base) ?>/public/search.php"><i class="fa fa-star-o"></i> Manage Reviews</a>
@@ -130,8 +131,8 @@ function memberAccountHeader(array $member, string $section, array $config, bool
             <div class="member-section-tabs">
                 <a class="<?= $section === 'contact' ? 'active' : 'complete' ?>" href="<?= e($links['contact']) ?>"><i class="fa fa-check-circle-o"></i> Contact Details</a>
                 <?php if (in_array(true, $member['photo_permissions'], true)): ?><a class="<?= $section === 'profile' ? 'active' : 'pending' ?>" href="<?= e($links['profile']) ?>"><i class="fa fa-picture-o"></i> Profile Photo</a><?php endif; ?>
-                <a class="<?= $section === 'listing' ? 'active' : 'complete' ?>" href="<?= e($links['listing']) ?>"><i class="fa fa-check-circle-o"></i> Listing Details</a>
-                <a class="<?= $section === 'about' ? 'active' : 'pending' ?>" href="<?= e($links['about']) ?>"><i class="fa fa-exclamation-circle"></i> About Me</a>
+                <?php if (membershipAccountSectionEnabled($member['dashboard_settings'], 'listing')): ?><a class="<?= $section === 'listing' ? 'active' : 'complete' ?>" href="<?= e($links['listing']) ?>"><i class="fa fa-check-circle-o"></i> Listing Details</a><?php endif; ?>
+                <?php if (membershipAccountSectionEnabled($member['dashboard_settings'], 'about')): ?><a class="<?= $section === 'about' ? 'active' : 'pending' ?>" href="<?= e($links['about']) ?>"><i class="fa fa-exclamation-circle"></i> About Me</a><?php endif; ?>
             </div>
             <?php endif; ?>
     <?php
@@ -453,7 +454,7 @@ function renderMemberConfiguredForm(PDO $pdo, array $member, string $formName, s
                     var initialValue = value.value || (fallback ? fallback.innerHTML : element.innerHTML) || element.innerHTML;
 
                     library.ClassicEditor.create(element, {
-                        licenseKey: <?= json_encode((string)(getenv('CKEDITOR_LICENSE_KEY') ?: "eyJhbGciOiJFUzI1NiJ9.eyJleHAiOjE3OTYwODMxOTksImp0aSI6IjFjYTY4ZDY5LTA0YzctNDQ1Zi1iY2QyLTc1YjE3NGJkNzAzMyIsInVzYWdlRW5kcG9pbnQiOiJodHRwczovL3Byb3h5LWV2ZW50LmNrZWRpdG9yLmNvbSIsImRpc3RyaWJ1dGlvbkNoYW5uZWwiOlsiY2xvdWQiLCJkcnVwYWwiLCJzaCJdLCJ3aGl0ZUxhYmVsIjp0cnVlLCJsaWNlbnNlVHlwZSI6InRyaWFsIiwiZmVhdHVyZXMiOlsiKiJdLCJ2YyI6IjM5ZGFjN2UzIn0.d93BmN1ZFDuJtjLutQ8KNRdmIBR6pF886a4ktd4jv-OXCB22ipdbsL90FYeDbKCeWllq4qibKbXD5X7oGavMJQ"), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+                        licenseKey: <?= json_encode((string)(getenv('CKEDITOR_LICENSE_KEY') ?: "eyJhbGciOiJFUzI1NiJ9.eyJleHAiOjE3OTc0NjU1OTksImp0aSI6IjE5NGE5OWUwLTAzMzEtNGVjNy05NDNmLTk5YTk0MjJiNWZiZCIsInVzYWdlRW5kcG9pbnQiOiJodHRwczovL3Byb3h5LWV2ZW50LmNrZWRpdG9yLmNvbSIsImRpc3RyaWJ1dGlvbkNoYW5uZWwiOlsiY2xvdWQiLCJkcnVwYWwiLCJzaCJdLCJ3aGl0ZUxhYmVsIjp0cnVlLCJsaWNlbnNlVHlwZSI6InRyaWFsIiwiZmVhdHVyZXMiOlsiKiJdLCJ2YyI6IjA5ZTRjNDcyIn0.cKLhgf2qGnhqLMroorxQlB8M9rdoNeSMCRWhMZENZRsFJAftzcC-EPmPjeqQlh40S8XcaGn4qql7RxTQLbBR9Q"), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
                         plugins: plugins,
                         toolbar: { items: toolbarItems, shouldNotGroupWhenFull: true },
                         image: { toolbar: ['imageTextAlternative', 'toggleImageCaption', 'imageStyle:inline', 'imageStyle:block', 'imageStyle:side'] },

@@ -44,6 +44,11 @@ if (!$isAdminSave && !isActiveMemberRecord($member['active'])) {
     exit('This member account is not active.');
 }
 
+if (in_array($section, ['listing', 'about'], true) && !membershipAccountSectionEnabled(membershipDashboardSettings($pdo, (int)$member['subscription_id']), $section)) {
+    http_response_code(403);
+    exit('This section is disabled for this membership.');
+}
+
 $photoPermissions = $section === 'profile' ? membershipPhotoPermissions(membershipDashboardSettings($pdo, (int)$member['subscription_id'])) : [];
 if ($section === 'profile' && !in_array(true, $photoPermissions, true)) {
     http_response_code(403);
