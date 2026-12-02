@@ -52,3 +52,5 @@ config/razorpay.local.php
 
 # Allow environment variable template
 !.env.example
+
+/uploads/member_files/
