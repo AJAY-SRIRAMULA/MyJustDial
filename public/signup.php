@@ -1,7 +1,7 @@
 <?php
 require __DIR__ . '/../includes/bootstrap.php';
 require __DIR__ . '/../includes/public_website.php';
-require __DIR__ . '/../includes/public_forms.php';
+require_once __DIR__ . '/../includes/public_forms.php';
 require_once __DIR__ . '/../includes/form_destination.php';
 require_once __DIR__ . '/../includes/razorpay_test.php';
 require_once __DIR__ . '/../includes/membership_plans.php';
@@ -9,13 +9,13 @@ require_once __DIR__ . '/../includes/membership_plans.php';
 $settings = getPublicWebsiteSettings($pdo);
 $baseUrl = $config['base_url'];
 
-$planId = filter_input(INPUT_GET, 'plan_id', FILTER_VALIDATE_INT);
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $planId = filter_input(INPUT_POST, 'plan_id', FILTER_VALIDATE_INT);
+if (!tableExists($pdo, 'subscription_types')) {
+    redirect('/public/membership.php');
 }
 
-if (!tableExists($pdo, 'subscription_types')) {
+$token = $_GET['plan_id'] ?? $_POST['plan_id'] ?? '';
+$planId = is_string($token) ? mpResolveSignupToken($pdo, $token) : 0;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['plan_id']) && (!is_scalar($_POST['plan_id']) || (string)$_POST['plan_id'] !== (string)$planId)) {
     redirect('/public/membership.php');
 }
 
@@ -180,7 +180,7 @@ function renderSignupField(array $field): string
     if ($type === 'html') {
         require_once __DIR__ . '/../includes/widgets.php';
         $widgetContent = $label . ' ' . (string)($field['field_ldesc'] ?? '');
-        if (preg_match('/\[widget=[a-zA-Z0-9_.-]+\]/', $widgetContent)) {
+        if (preg_match('/\[widget=[^\]\r\n]+\]/', $widgetContent)) {
             return renderWidgetShortcodes($GLOBALS['pdo'], $widgetContent);
         }
         if (isTrustedComponentReference($label)) {
@@ -482,7 +482,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    $widgetSubmittedFields = $_POST['widget_fields'] ?? [];
+    require_once __DIR__ . '/../includes/widgets.php';
+    try { $widgetSubmittedFields = submittedConfiguredWidgetFields($pdo, $signupFields, $_POST['widget_fields'] ?? []); }
+    catch (RuntimeException $ex) { $errors[] = $ex->getMessage(); $widgetSubmittedFields = []; }
     if (is_array($widgetSubmittedFields)) {
         foreach ($widgetSubmittedFields as $fieldName => $fieldValue) {
             $fieldName = trim((string)$fieldName);
@@ -639,8 +641,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $paymentInsert->execute([$verifiedPayment['payment'], $verifiedPayment['order'], $newUserId, (int)$selectedPlan['subscription_id'], $verifiedPayment['amount'], $verifiedPayment['cycle']]);
             }
             $pdo->commit();
+            commitConfiguredFormUploads();
             if ($verifiedPayment) unset($_SESSION['razorpay_signup_orders'][$verifiedPayment['order']]);
             $success = true;
+            require_once __DIR__.'/../includes/email_templates.php';
+            if ((int)($signupForm['form_email_on'] ?? 0) === 1) {
+                emailFormNotifications($pdo, $signupForm, $email, [], $newUserId);
+            } else {
+                emailTemplateSend($pdo, $isFreeSignup ? 'welcome-basic' : 'welcome-paid-member', $newUserId);
+                if ($signupForm) emailFormNotifications($pdo, $signupForm, $email, [], $newUserId);
+            }
         } catch (Throwable $exception) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -713,7 +723,8 @@ $logoUrl = $settings['logo_url'];
                     <?= $isFreeSignup ? 'Your profile has been created.' : 'Test payment verified. Your paid profile has been created.' ?>
                 </div>
             <?php else: ?>
-                <form id="membership-signup-form" method="post" enctype="multipart/form-data" action="<?= e($baseUrl) ?>/public/signup.php?plan_id=<?= (int)$selectedPlan['subscription_id'] ?>">
+                <?php ob_start(); ?>
+                <form<?= configuredFormAttributes($signupForm ?? [], '', mpSignupUrl($baseUrl, (int)$selectedPlan['subscription_id'], $planMeta), 'membership-signup-form') ?> data-membership-signup-form method="post" enctype="multipart/form-data">
                     <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">
                     <input type="hidden" name="plan_id" value="<?= (int)$selectedPlan['subscription_id'] ?>">
 
@@ -767,8 +778,20 @@ $logoUrl = $settings['logo_url'];
                         <button class="account-submit" type="submit">Create My Profile</button>
                     <?php endif; ?>
                 </form>
+                <?= configuredFormStyleScript($signupForm ?? []) ?>
+                <?php
+                $signupBody = ob_get_clean();
+                $signupWidget = $isFreeSignup ? '[widget=Free Signup Widget]' : '[widget=Paid Signup Widget]';
+                echo renderManagedPlacement($pdo, $signupWidget, function(array $form, string $reference) use ($signupForm, $signupBody, $isFreeSignup) {
+                    if ($signupForm && (int)$form['form_id'] === (int)$signupForm['form_id']) return $signupBody;
+                    // A default signup placement respects the plan's configured form.
+                    if ($signupForm && $reference === ($isFreeSignup ? 'signup_free' : 'signup_paid')) return $signupBody;
+                    return null;
+                });
+                ?>
             <?php endif; ?>
         </section>
+    <?php require_once __DIR__.'/../includes/sidebar_manager.php'; $assignedSidebar = smPublic($pdo, 'signup'); if ($assignedSidebar !== ''): ?><aside class="site-container"><?= $assignedSidebar ?></aside><?php endif; ?>
     </main>
 
     <script>
@@ -777,7 +800,7 @@ $logoUrl = $settings['logo_url'];
 
             var passwordInput = document.getElementById('password');
             var confirmInput = document.getElementById('password_confirm');
-            var signupForm = document.getElementById('membership-signup-form');
+            var signupForm = document.querySelector('[data-membership-signup-form]');
 
             document.querySelectorAll('[data-password-toggle]').forEach(function (toggle) {
                 toggle.addEventListener('click', function () {

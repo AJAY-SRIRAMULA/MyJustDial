@@ -2,6 +2,7 @@
 require __DIR__ . '/../includes/bootstrap.php';
 require __DIR__ . '/../includes/member_forms.php';
 require __DIR__ . '/../includes/public_website.php';
+require_once __DIR__ . '/../includes/menu_manager.php';
 
 $settings = getPublicWebsiteSettings($pdo);
 $baseUrl = $config['base_url'];
@@ -67,6 +68,7 @@ $memberProfileUrl = static function (array $member) use ($baseUrl): string {
         }
     </style>
 <link rel="icon" type="image/svg+xml" href="<?=e($config['base_url'])?>/assets/images/favicons/public-favicon.svg">
+    <link rel="stylesheet" href="<?= e($baseUrl) ?>/public/assets/css/menu-manager.css">
 </head>
 <body class="homepage">
     <header class="public-header">
@@ -89,25 +91,12 @@ $memberProfileUrl = static function (array $member) use ($baseUrl): string {
             </a>
 
             <div class="header-actions">
-                <a class="header-phone" href="tel:<?= e($phoneNumber) ?>"><?= e($phoneNumber) ?></a>
-                <a href="<?= e($baseUrl) ?>/public/contact.php">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m4 7 8 6 8-6"></path></svg> Contact
-                </a>
-                <a href="<?= e($baseUrl) ?>/public/login.php"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"></path><path d="M14 16l5-4-5-4M19 12H9"></path></svg> Login</a>
-                <a class="join-button" href="<?= e($baseUrl) ?>/public/membership.php">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4"></circle></svg> Members – Join Today
-                </a>
-            </div>
+                <a class="header-phone" href="tel:<?= e($phoneNumber) ?>"><?= e($phoneNumber) ?></a><?= mmPublic($pdo, 'header_mini_nav', $baseUrl) ?? '' ?></div>
         </div>
     </header>
 
     <nav class="public-nav" aria-label="Main navigation">
-        <div class="site-container nav-inner">
-            <a class="active" href="<?= e($baseUrl) ?>/public/index.php">Home</a>
-            <a href="search.php">Search Directory</a>
-            <a href="#how-it-works">How It Works</a>
-            <a href="#website-blog">Website Blog</a>
-        </div>
+        <div class="site-container nav-inner"><?= mmPublic($pdo, 'main_menu', $baseUrl) ?? '' ?></div>
     </nav>
 
     <main>
@@ -242,6 +231,7 @@ $memberProfileUrl = static function (array $member) use ($baseUrl): string {
                 </section>
             </div>
         </section>
+    <?php require_once __DIR__.'/../includes/sidebar_manager.php'; $assignedSidebar = smPublic($pdo, 'index'); if ($assignedSidebar !== ''): ?><aside class="site-container"><?= $assignedSidebar ?></aside><?php endif; ?>
     </main>
 
     <footer class="public-footer">
@@ -256,23 +246,7 @@ $memberProfileUrl = static function (array $member) use ($baseUrl): string {
                 <?php endif; ?>
             </div>
 
-            <div class="footer-column">
-                <strong>Website</strong>
-                <a href="#how-it-works">How It Works</a>
-                <a href="<?= e($baseUrl) ?>/public/contact.php">Contact Us</a>
-            </div>
-
-            <div class="footer-column">
-                <strong>Search</strong>
-                <a href="#directory-search">Browse Directory</a>
-                <a href="#directory-search">Search by Category</a>
-            </div>
-
-            <div class="footer-column">
-                <strong>Support</strong>
-                <a href="<?= e($baseUrl) ?>/public/login.php">Member Login</a>
-                <a href="<?= e($baseUrl) ?>/public/login.php">Reset Password</a>
-            </div>
+            <?= mmPublic($pdo, 'footer_menu', $baseUrl) ?? '' ?>
 
             <a class="footer-join-button" href="<?= e($baseUrl) ?>/public/membership.php"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4"></circle></svg> Members – Join Today</a>
         </div>

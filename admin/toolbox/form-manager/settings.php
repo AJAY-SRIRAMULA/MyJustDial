@@ -107,17 +107,7 @@ $templateValues = [];
 
 try {
     $templateQuery = $pdo->query("
-        SELECT DISTINCT email_template
-        FROM forms
-        WHERE email_template IS NOT NULL
-            AND email_template <> ''
-
-        UNION
-
-        SELECT DISTINCT email_template_admin
-        FROM forms
-        WHERE email_template_admin IS NOT NULL
-            AND email_template_admin <> ''
+        SELECT DISTINCT email_name FROM email_templates WHERE LOWER(email_type) <> 'disabled' ORDER BY email_name
     ");
 
     $templateValues = $templateQuery->fetchAll(PDO::FETCH_COLUMN);
@@ -210,16 +200,9 @@ require __DIR__ . '/../../../includes/header.php';
                         <label>What Happens After Form Submitted</label>
 
                         <select class="form-control" name="after_submit">
-                            <option value="message">
-                                Display Success Pop-Up Message
-                            </option>
-
-                            <option
-                                value="redirect"
-                                <?=($s['after_submit'] ?? '') === 'redirect' ? 'selected' : ''?>
-                            >
-                                Redirect to URL
-                            </option>
+                            <?php foreach (['none'=>'Select An Option','message'=>'Display Success Pop-Up Message','alert'=>'Display Success Alert Message','redirect'=>'Redirect to Another Page','member'=>'[Member Accounts Form] Save Member or Post Information'] as $value=>$label): ?>
+                            <option value="<?=e($value)?>" <?=($s['after_submit'] ?? 'message') === $value ? 'selected' : ''?>><?=e($label)?></option>
+                            <?php endforeach; ?>
                         </select>
                     </div>
 
@@ -325,7 +308,37 @@ require __DIR__ . '/../../../includes/header.php';
             </div>
 
             <div data-panel="developer" hidden>
-                <div class="row"><div class="col-md-6"><label>Form System Name</label><input class="form-control" name="form_name" required maxlength="248" pattern="[A-Za-z0-9_\-]+" value="<?=e($form['form_name'])?>"><small class="settings-note">Use letters, numbers, underscores or hyphens. Integrated system forms cannot be renamed.</small></div></div>
+                <div class="row">
+    <div class="col-md-6">
+        <label>Form System Name</label>
+
+        <?php
+        $displaySystemName = $formName;
+
+        if (preg_match(
+            '/^\[form=([A-Za-z0-9_-]+)\]$/D',
+            trim((string)($form['short_code'] ?? '')),
+            $systemMatch
+        )) {
+            $displaySystemName = $systemMatch[1];
+        }
+
+        $sharedSystemName = $displaySystemName !== $formName;
+        ?>
+
+        <input class="form-control"
+            <?= $sharedSystemName ? 'readonly' : 'name="form_name"' ?>
+            required
+            maxlength="248"
+            pattern="[A-Za-z0-9_\-]+"
+            value="<?=e($displaySystemName)?>">
+
+        <small class="settings-note">
+            Use letters, numbers, underscores or hyphens.
+            Integrated system forms cannot be renamed.
+        </small>
+    </div>
+</div>
                 <h4>Input Field Settings</h4>
 
                 <div class="row">
@@ -534,6 +547,14 @@ require __DIR__ . '/../../../includes/header.php';
         while (label.nextSibling) body.append(label.nextSibling);
         col.append(body);
     });
+    const mode = document.querySelector('[name="after_submit"]');
+    const refresh = () => {
+        for (const [name, modes] of Object.entries({success_message:['message','alert','member'],redirect_url:['redirect'],target_selector:['message']})) {
+            const field = document.querySelector('[name="'+name+'"]');
+            field.closest('.col-md-6').style.display = modes.includes(mode.value) ? '' : 'none';
+        }
+    };
+    mode.addEventListener('change', refresh); refresh();
     const ts = document.querySelectorAll('[data-tab]');
     const ps = document.querySelectorAll('[data-panel]');
 

@@ -6,6 +6,6 @@ memberAccountHeader($member, $section, $config, $isAdminPreview);
 <div class="member-section-caption">Basic Information</div>
 <section class="member-form-card">
     
-    <?php renderMemberConfiguredForm($pdo, $member, 'about', 'about', csrfToken()); ?>
+    <?= renderAccountWidget($pdo, $member, '[widget=About Me Widget]') ?>
 </section>
 <?php memberAccountFooter($config); ?>

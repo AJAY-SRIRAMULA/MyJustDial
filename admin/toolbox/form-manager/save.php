@@ -152,6 +152,10 @@ try {
         $variable = $oldName;
     }
 
+    // Keep the storage identity and public shortcode of customized defaults.
+    if (preg_match('/_custom(?:_\d+)?$/i', $oldName)) {
+        $variable = $oldName;
+    }
     $collision = $pdo->prepare(
         'SELECT form_id
          FROM forms
@@ -171,6 +175,9 @@ try {
         $savedShortcode = (string)$existingForm['short_code'];
     }
 
+    if (preg_match('/_custom(?:_\d+)?$/i', $oldName) && !empty($existingForm['short_code'])) {
+        $savedShortcode = (string)$existingForm['short_code'];
+    }
     $stmt = $pdo->prepare(
         'UPDATE forms
          SET form_name = ?, form_title = ?, form_desc = ?, short_code = ?,

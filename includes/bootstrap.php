@@ -101,3 +101,8 @@ function verifyCsrf(): void
         exit('Your session token expired. Refresh the page and try again.');
     }
 }
+
+// Shared public template API; explicit calls keep member-generated text inert.
+if (str_contains(str_replace('\\', '/', (string)($_SERVER['SCRIPT_FILENAME'] ?? '')), '/public/')) {
+    require_once __DIR__.'/public_shortcodes.php';
+}

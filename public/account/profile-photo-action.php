@@ -158,6 +158,20 @@ try {
         $references->execute([$existing['file']]);
         if (!(int)$references->fetchColumn() && $oldFilename !== $filename && is_file($imageDirectory . $oldFilename)) unlink($imageDirectory . $oldFilename);
     }
+    try {
+        require_once __DIR__ . '/../../includes/email_templates.php';
+        $formName = membershipAccountForm($pdo, $member, 'profile', 'member_profile_photo');
+        $formQuery = $pdo->prepare('SELECT * FROM forms WHERE form_name = ? LIMIT 1');
+        $formQuery->execute([$formName]);
+        $notificationForm = $formQuery->fetch(PDO::FETCH_ASSOC);
+        if ($notificationForm) {
+            $emailQuery = $pdo->prepare('SELECT email FROM users_data WHERE user_id = ? LIMIT 1');
+            $emailQuery->execute([$memberId]);
+            emailFormNotifications($pdo, $notificationForm, (string)$emailQuery->fetchColumn(), [], $memberId);
+        }
+    } catch (Throwable $notificationError) {
+        error_log('Profile image notification failed: ' . $notificationError->getMessage());
+    }
     profilePhotoResponse(true, $imageType === 'photo' ? 'Profile photo updated successfully.' : 'Profile logo updated successfully.', ['url' => rtrim((string)$config['base_url'], '/') . '/images/' . rawurlencode($filename)]);
 } catch (Throwable $error) {
     if ($pdo->inTransaction()) $pdo->rollBack();

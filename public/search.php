@@ -2,25 +2,18 @@
 require __DIR__ . '/../includes/bootstrap.php';
 require __DIR__ . '/../includes/member_forms.php';
 require __DIR__ . '/../includes/public_website.php';
+require_once __DIR__ . '/../includes/menu_manager.php';
 
 require_once __DIR__.'/../includes/directory_forms.php';
 require_once __DIR__.'/../includes/directory_search.php';
 require_once __DIR__.'/../includes/membership_runtime.php';
-ensureDirectoryWidgets($pdo);
+require_once __DIR__.'/../includes/sidebar_manager.php';
+
 $directoryNotice='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
  $code=$_POST['public_form_shortcode']??'';
  if(in_array($code,['newsletter_modal_signup','website_newsletter_signup_form'],true)){$response=processPublicFormSubmission($pdo,$code);$directoryNotice=$response['message'];}
- if ($code === 'find_members' && hash_equals(csrfToken(), directoryText($_POST, 'csrf_token'))) {
-     $fields = is_array($_POST['fields'] ?? null) ? $_POST['fields'] : [];
-     foreach (['q', 'location', 'selection'] as $key) {
-         $_GET[$key] = directoryText($fields, $key);
-     }
-     unset($_GET['category'], $_GET['service'], $_GET['subcategory'], $_GET['profile'], $_GET['article']);
-     $_GET['page'] = 1;
-     header('Location: ?' . http_build_query($_GET));
-     exit;
- }
+
 }
 $settings = getPublicWebsiteSettings($pdo);
 
@@ -73,6 +66,9 @@ $view = ($_GET['view'] ?? 'list') === 'grid' ? 'grid' : 'list';
 function directoryLink(array $changes): string { return '?'.http_build_query(array_merge($_GET,$changes)); }
 $profile = null;
 $article = null;
+$isPostSearch = $profileId <= 0 && $articleId <= 0 && ($_GET['view'] ?? '') === 'posts';
+$postResults = [];
+$postTotal = 0;
 
 if ($profileId > 0 && tableExists($pdo, 'users_data')) {
     $profileQuery = $pdo->prepare(
@@ -102,6 +98,24 @@ if ($profileId > 0 && tableExists($pdo, 'users_data')) {
     $articleQuery->execute([$articleId]);
     $article = $articleQuery->fetch() ?: null;
     
+} elseif ($isPostSearch) {
+    if (tableExists($pdo, 'data_posts')) {
+        $conditions = ['post_status = 1', "post_title <> ''", "data_type <> '98'"];
+        $params = [];
+        if ($keyword !== '') {
+            $term = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $keyword).'%';
+            $conditions[] = "(post_title LIKE ? ESCAPE '!' OR post_caption LIKE ? ESCAPE '!')";
+            $params = [$term,$term];
+        }
+        $where = implode(' AND ', $conditions);
+        $count = $pdo->prepare('SELECT COUNT(*) FROM data_posts WHERE '.$where);
+        $count->execute($params);
+        $postTotal = (int)$count->fetchColumn();
+        $page = min($page,max(1,(int)ceil($postTotal/12)));
+        $query = $pdo->prepare('SELECT post_id,post_title,post_caption,post_date FROM data_posts WHERE '.$where.' ORDER BY post_id DESC LIMIT 12 OFFSET '.(($page-1)*12));
+        $query->execute($params);
+        $postResults = $query->fetchAll();
+    }
 } elseif (tableExists($pdo, 'users_data')) {
     $conditions = ['u.active = 2', membershipVisibilitySql()];
     if ($invalidCategory) $conditions[] = '1 = 0';
@@ -174,7 +188,7 @@ if ($profileId > 0 && tableExists($pdo, 'users_data')) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= $profile ? e($profile['company'] ?: $profile['first_name']) : ($article ? e($article['post_title']) : 'Directory Search') ?> | <?= e($settings['site_name']) ?></title>
+    <title><?= $profile ? e($profile['company'] ?: $profile['first_name']) : ($article ? e($article['post_title']) : ($isPostSearch ? 'Post Search Results' : 'Directory Search')) ?> | <?= e($settings['site_name']) ?></title>
     <link rel="stylesheet" href="<?= e($baseUrl) ?>/public/assets/css/website.css">
     <link rel="stylesheet" href="<?= e($baseUrl) ?>/assets/css/category-directory.css?v=<?= filemtime(__DIR__.'/../assets/css/category-directory.css') ?>">
     <style>
@@ -184,6 +198,7 @@ if ($profileId > 0 && tableExists($pdo, 'users_data')) {
         }
     </style>
 <link rel="icon" type="image/svg+xml" href="<?=e($config['base_url'])?>/assets/images/favicons/public-favicon.svg">
+    <link rel="stylesheet" href="<?= e($baseUrl) ?>/public/assets/css/menu-manager.css">
 </head>
 <body class="<?= !$profile && !$article ? 'directory-page' : '' ?>">
     <header class="public-header">
@@ -206,25 +221,12 @@ if ($profileId > 0 && tableExists($pdo, 'users_data')) {
             </a>
 
             <div class="header-actions">
-                <a class="header-phone" href="tel:<?= e($settings['contact_phone']) ?>"><?= e($settings['contact_phone']) ?></a>
-                <a href="<?= e($baseUrl) ?>/public/contact.php">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m4 7 8 6 8-6"></path></svg> Contact
-                </a>
-                <a href="<?= e($baseUrl) ?>/public/login.php"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"></path><path d="M14 16l5-4-5-4M19 12H9"></path></svg> Login</a>
-                <a class="join-button" href="<?= e($baseUrl) ?>/public/membership.php">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4"></circle></svg> Members – Join Today
-                </a>
-            </div>
+                <a class="header-phone" href="tel:<?= e($settings['contact_phone']) ?>"><?= e($settings['contact_phone']) ?></a><?= mmPublic($pdo, 'header_mini_nav', $baseUrl) ?? '' ?></div>
         </div>
     </header>
 
     <nav class="public-nav" aria-label="Main navigation">
-        <div class="site-container nav-inner">
-            <a href="<?= e($baseUrl) ?>/public/index.php">Home</a>
-            <a href="<?= e($baseUrl) ?>/public/index.php#directory-search">Search Directory</a>
-            <a href="<?= e($baseUrl) ?>/public/index.php#how-it-works">How It Works</a>
-            <a href="<?= e($baseUrl) ?>/public/index.php#latest-articles">Website Blog</a>
-        </div>
+        <div class="site-container nav-inner"><?= mmPublic($pdo, 'main_menu', $baseUrl) ?? '' ?></div>
     </nav>
 
     <main class="results-page">
@@ -254,7 +256,7 @@ if ($profileId > 0 && tableExists($pdo, 'users_data')) {
                     </div>
                 </article>
             <?php elseif ($article): ?>
-                <article class="article-detail">
+                <?php $postSidebar=smPublic($pdo,'post_single'); if ($postSidebar!==''): ?><div class="category-directory"><aside><?= $postSidebar ?></aside><?php endif; ?><article class="article-detail">
                     <div class="section-heading">
                         <span class="section-kicker">FROM OUR BLOG</span>
                         <h1><?= e($article['post_title']) ?></h1>
@@ -267,10 +269,32 @@ if ($profileId > 0 && tableExists($pdo, 'users_data')) {
                     <div class="article-detail-content">
                         <?= nl2br(e(strip_tags($article['post_content'] ?: $article['post_caption']))) ?>
                     </div>
-                </article>
+                </article><?php if ($postSidebar!==''): ?></div><?php endif; ?>
+            <?php elseif ($isPostSearch): ?>
+                <div class="category-directory">
+                    <aside><?= smPublic($pdo,'post_search') ?></aside>
+                    <div class="directory-main">
+                        <div class="section-heading"><h1>Post Search Results</h1></div>
+                        <form method="get" action="<?= e($baseUrl) ?>/public/search.php">
+                            <input type="hidden" name="view" value="posts">
+                            <input name="q" aria-label="Search posts" placeholder="Search posts" value="<?= e($keyword) ?>">
+                            <button type="submit">Search</button>
+                        </form>
+                        <?php foreach ($postResults as $post): ?>
+                            <article class="listing-card"><div class="listing-content">
+                                <h2><a href="<?= e($baseUrl.'/public/search.php?article='.(int)$post['post_id']) ?>"><?= e($post['post_title']) ?></a></h2>
+                                <p><?= e(strip_tags($post['post_caption'])) ?></p><small><?= e($post['post_date']) ?></small>
+                            </div></article>
+                        <?php endforeach; ?>
+                        <?php if (!$postResults): ?><p>No matching posts were found.</p><?php endif; ?>
+                        <nav class="directory-pagination" aria-label="Post results pages">
+                            <?php for ($i=1;$postTotal>12 && $i<=ceil($postTotal/12);$i++): ?><a href="<?= e(directoryLink(['page'=>$i])) ?>" <?= $i===$page?'aria-current="page"':'' ?>><?= $i ?></a><?php endfor; ?>
+                        </nav>
+                    </div>
+                </div>
             <?php else: ?>
                 <div class="category-directory">
-                    <aside><?= renderDirectoryWidgets($pdo) ?></aside>
+                    <aside><?= smPublic($pdo,'member_search') ?></aside>
                     <div class="directory-main">
                         <div class="directory-tools">
                             <span>Showing <?= $total ? ($page-1)*12+1 : 0 ?> - <?= min($page*12,$total) ?> of <?= $total ?> Results</span>
@@ -410,23 +434,7 @@ if ($profileId > 0 && tableExists($pdo, 'users_data')) {
                 <?php endif; ?>
             </div>
 
-            <div class="footer-column">
-                <strong>Website</strong>
-                <a href="<?= e($baseUrl) ?>/public/index.php#how-it-works">How It Works</a>
-                <a href="<?= e($baseUrl) ?>/public/contact.php">Contact Us</a>
-            </div>
-
-            <div class="footer-column">
-                <strong>Search</strong>
-                <a href="<?= e($baseUrl) ?>/public/index.php#directory-search">Browse Directory</a>
-                <a href="<?= e($baseUrl) ?>/public/index.php#directory-search">Search by Category</a>
-            </div>
-
-            <div class="footer-column">
-                <strong>Support</strong>
-                <a href="<?= e($baseUrl) ?>/public/login.php">Member Login</a>
-                <a href="<?= e($baseUrl) ?>/public/contact.php?topic=password-reset">Reset Password</a>
-            </div>
+            <?= mmPublic($pdo, 'footer_menu', $baseUrl) ?? '' ?>
 
             <a class="footer-join-button" href="<?= e($baseUrl) ?>/public/membership.php"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4"></circle></svg> Members – Join Today</a>
         </div>

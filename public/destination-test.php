@@ -1,6 +1,6 @@
 <?php
 require __DIR__ . '/../includes/bootstrap.php';
-require __DIR__ . '/../includes/public_forms.php';
+require_once __DIR__ . '/../includes/public_forms.php';
 
 $shortcode = 'contact_details';
 $message = '';
@@ -31,6 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string)($_POST['public_form_shortc
             </div>
         <?php endif; ?>
         <?= renderPublicForm($pdo, $shortcode, csrfToken()) ?>
+    <?php require_once __DIR__.'/../includes/sidebar_manager.php'; $assignedSidebar = smPublic($pdo, 'destination-test'); if ($assignedSidebar !== ''): ?><aside class="site-container"><?= $assignedSidebar ?></aside><?php endif; ?>
     </main>
 </body>
 </html>

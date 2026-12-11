@@ -1,6 +1,7 @@
 .profile-page .profile-main { padding-bottom: 55px; }
 .profile-crumb { font-size: 12px; color: #888; padding: 7px 0 28px; }
 .profile-crumb a { color: inherit; }
+.profile-page .profile-main:not(:has(> .profile-crumb)) { padding-top: 35px; }
 .profile-listing-layout, .profile-message-layout { display: grid; gap: 26px; align-items: start; }
 .profile-listing-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 23.2%); }
 .profile-message-layout { grid-template-columns: minmax(0, 23.2%) minmax(0, 1fr); }
@@ -50,3 +51,24 @@
 .profile-actions {gap:12px 24px}.profile-review-action{grid-column:2}.profile-phone{border:1px solid #777;border-radius:10px;background:transparent;padding:10px;cursor:pointer;font:inherit;color:#282828}.profile-rating-header,.profile-review-panel .profile-rating-row{display:grid;grid-template-columns:minmax(0,1fr) repeat(5,minmax(22px,8.3%));align-items:center;gap:0;padding:12px;background:#f8f8f8;border-inline:1px solid #ddd}.profile-rating-header{background:#ececec;border-radius:10px 10px 0 0;border-top:1px solid #ddd;font-size:14px}.profile-rating-header span{text-align:center}.profile-review-panel .profile-rating-row{margin-top:-14px}.profile-rating-row .public-form-choice-group{display:contents}.profile-rating-row .public-form-choice{position:relative;justify-content:center;cursor:pointer;color:#d4d4d4;font-size:22px}.profile-rating-row .public-form-choice.rated{color:#e7a51c}.profile-rating-row input,.rating-accessible{position:absolute;opacity:0;width:1px;height:1px}.profile-rating-row input:focus-visible+span{outline:2px solid #006eae}.profile-rating-row .public-form-choice:hover{color:#e7a51c}.profile-rating-row:has(+ :not(.profile-rating-row)){border-bottom:1px solid #ddd;border-radius:0 0 10px 10px}.profile-review-panel textarea{border-radius:8px 8px 0 0!important}.review-counter{margin-top:-6px;background:white}.profile-lead-panel .public-form-field textarea{min-height:80px}
 
 .profile-review-panel .profile-rating-row .public-form-choice-group{display:contents}.profile-review-panel .profile-rating-row .public-form-choice{font-size:22px;justify-content:center}.profile-rating-row .public-form-choice input{position:absolute;opacity:0;width:1px;height:1px}.profile-actions .profile-blue{grid-column:1;grid-row:2}.profile-phone{grid-column:2;grid-row:2}
+
+/* Listing-only reference layout; message and review pages retain their existing styles. */
+.profile-page .profile-main:has(.profile-listing-layout){max-width:1220px;width:calc(100% - 76px)}
+.profile-listing-layout .profile-avatar{width:20%;max-width:175px;align-self:flex-start;margin:0 8px 0 12px}
+.profile-listing-layout .profile-hero{align-items:flex-start;gap:18px}
+.profile-listing-layout .profile-identity{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px;align-items:center}
+.profile-listing-layout .profile-identity h1{grid-column:1/-1;margin:0;font-size:32px}
+.profile-listing-layout .profile-identity p{grid-column:1;grid-row:2;margin:0}
+.profile-listing-layout .profile-actions{display:contents}
+.profile-listing-layout .profile-review-action{grid-column:2;grid-row:2}
+.profile-listing-layout .profile-actions .profile-blue{grid-column:1;grid-row:3}
+.profile-listing-layout .profile-phone{grid-column:2;grid-row:3}
+.profile-listing-layout .profile-lead-panel{padding:19px;background:#f8f8f8;border:1px solid #e8e9eb;border-radius:12px}
+.profile-listing-layout .profile-lead-panel .public-dynamic-form{display:grid;gap:12px}
+.profile-listing-layout .profile-lead-panel .public-form-field{margin:0;gap:4px}
+.profile-listing-layout .profile-lead-panel .public-form-field > label{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+.profile-listing-layout .profile-lead-panel .public-form-field:has(> input[placeholder]:not([placeholder=""]):not([type=file]):not([type=checkbox]):not([type=radio]), > textarea[placeholder]:not([placeholder=""]), > select) > label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.profile-listing-layout .profile-lead-panel .public-form-field input:not([type=checkbox]):not([type=radio]),.profile-listing-layout .profile-lead-panel .public-form-field select,.profile-listing-layout .profile-lead-panel .public-form-field textarea{min-height:34px;padding:9px 10px;font-size:12px;margin:0}
+.profile-listing-layout .profile-lead-panel .public-form-field textarea{min-height:80px}
+.profile-listing-layout .profile-lead-panel .public-form-submit{margin:0;padding:11px 12px;font-size:14px}
+@media(max-width:750px){.profile-page .profile-main:has(.profile-listing-layout){width:calc(100% - 32px)}.profile-listing-layout .profile-avatar{margin:0;width:20%}.profile-listing-layout .profile-identity{display:block}.profile-listing-layout .profile-actions{display:grid;gap:8px}.profile-listing-layout .profile-identity p{margin:10px 0}}

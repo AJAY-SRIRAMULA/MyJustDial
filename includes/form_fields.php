@@ -156,6 +156,24 @@ function normalizeFieldOptions($value): string
     return implode("\n", $options);
 }
 
+// Ignore identical stored field copies without changing the database.
+// Keep distinct configurations and deliberately positioned unnamed controls.
+function uniqueConfiguredFormFields(iterable $rows): array
+{
+    $seen = [];
+    $result = [];
+    foreach ($rows as $row) {
+        $signature = array_filter($row, 'is_string', ARRAY_FILTER_USE_KEY);
+        unset($signature['field_id'], $signature['revision_timestamp']);
+        ksort($signature);
+        $key = serialize($signature);
+        if (isset($seen[$key])) continue;
+        $seen[$key] = true;
+        $result[] = $row;
+    }
+    return $result;
+}
+
 function loadBuilderFields(PDO $pdo, string $formName): array
 {
     $statement = $pdo->prepare(
@@ -168,7 +186,7 @@ function loadBuilderFields(PDO $pdo, string $formName): array
     $statement->execute([$formName]);
     $fields = [];
 
-    foreach ($statement->fetchAll() as $row) {
+    foreach (uniqueConfiguredFormFields($statement->fetchAll(PDO::FETCH_ASSOC)) as $row) {
         $meta = json_decode($row['json_meta'] ?: '{}', true);
 
         if (!is_array($meta)) {

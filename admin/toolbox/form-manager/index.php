@@ -29,12 +29,10 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $custom = $stmt->fetchAll();
 
-$defaultQuery = $pdo->query(
-    "SELECT *
-     FROM forms
-     WHERE form_action_type = 'default'
-     ORDER BY form_title ASC, form_name ASC"
-);
+$defaultSql = "SELECT * FROM forms WHERE form_action_type = 'default'";
+if ($q !== '') $defaultSql .= " AND (form_title LIKE ? OR form_name LIKE ? OR short_code LIKE ?)";
+$defaultQuery = $pdo->prepare($defaultSql . ' ORDER BY ' . $order);
+$defaultQuery->execute($params);
 $defaultForms = $defaultQuery->fetchAll();
 
 if ($status !== 'all' && tableExists($pdo, 'users_meta')) {

@@ -41,7 +41,8 @@ $url = $origin . $GLOBALS['config']['base_url']
 
 require_once __DIR__ . '/mailer.php';
 
-$emailSent = sendPasswordResetEmail($member['email'], $url);
+require_once __DIR__.'/email_templates.php';
+$emailSent = emailTemplateSend($pdo, 'password-retrieval', $id, ['reset_url'=>$url]);
 
 if ($emailSent) {
     error_log('Password retrieval: Email sent successfully.');

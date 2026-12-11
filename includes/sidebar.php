@@ -78,8 +78,8 @@ $sidebarGroups = [
         'icon' => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6.5 3-3a5 5 0 0 1-6.2 6.2L5 16l3 3 6.3-6.3a5 5 0 0 1 6.2-6.2l-3 3M3 3l5 5M2.5 17.5l4 4M16 16l5 5"/></svg>',
         'items' => [
             ['label' => 'Widget Manager', 'url' => $config['base_url'] . '/admin/toolbox/widget-manager/index.php', 'active' => $activeMenu === 'widgets'],
-            ['label' => 'Sidebar Manager'],
-            ['label' => 'Menu Manager'],
+            ['label' => 'Sidebar Manager', 'url' => $config['base_url'] . '/admin/toolbox/sidebar-manager/index.php', 'active' => $activeMenu === 'sidebars'],
+            ['label' => 'Menu Manager', 'url' => $config['base_url'] . '/admin/toolbox/menu-manager/index.php', 'active' => $activeMenu === 'menus'],
             [
                 'label' => 'Form Manager',
                 'url' => $config['base_url'] . '/admin/toolbox/form-manager/index.php',

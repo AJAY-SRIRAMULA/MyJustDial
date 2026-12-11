@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/widgets.php';
+require_once __DIR__ . '/public_shortcodes.php';
 
 const MEMBER_LOGIN_CHILD_WIDGET = 'd1100000000000000000000000000001';
 const MEMBER_LOGIN_PARENT_WIDGET = 'd1100000000000000000000000000002';
@@ -21,6 +21,6 @@ function renderStandaloneLoginWidget(PDO $pdo, array $widget, string $email = ''
 
 function memberLoginWidget(PDO $pdo, string $reference): ?array
 {
-    $widget = widgetByReference($pdo, $reference);
+    $widget = widgetByReference($pdo, $reference, false);
     return $widget && ($widget['widget_viewport'] ?? '') === 'front' ? $widget : null;
 }

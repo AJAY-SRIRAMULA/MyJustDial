@@ -6,7 +6,7 @@ function emailTemplateNormalize(string $text): string {
     return preg_replace('/%%%([a-z_]+)%%%|%([a-z_]+)%/i', '{{${1}${2}}}', $text);
 }
 function emailTemplateSample(string $email): array {
- return ['website_name'=>'MyJustDial','logo_url'=>'','first_name'=>'Sample','last_name'=>'Member','email'=>$email,'subscription_name'=>'Sample Plan','user_id'=>'0','reset_url'=>'https://example.invalid/reset-preview'];
+ return ['website_name'=>'MyJustDial','logo_url'=>'','first_name'=>'Sample','last_name'=>'Member','email'=>$email,'subscription_name'=>'Sample Plan','user_id'=>'0','reset_url'=>'https://example.invalid/reset-preview','post_title'=>'Sample post','post_date'=>'2026-12-11','post_start_date'=>'2026-12-12','post_expire_date'=>'2026-12-13','post_location'=>'Sample location','post_category'=>'Sample category','post_tags'=>'Sample tags','post_author'=>'Sample Member','post_price'=>'0','post_org_url'=>'https://example.invalid','post_status'=>'Published','post_url'=>'https://example.invalid/post-preview'];
 }
 function emailTemplateHtml(string $html): string {
     if (!class_exists('DOMDocument')) throw new RuntimeException('PHP DOM extension is required.');
@@ -55,6 +55,49 @@ function emailTemplateValues(PDO $pdo,int $id,array $extra=[]): array {
     require_once __DIR__.'/public_website.php'; $settings=getPublicWebsiteSettings($pdo);
     return array_replace(['website_name'=>$settings['site_name'],'logo_url'=>$settings['logo_url'],'first_name'=>$u['first_name']??'','last_name'=>$u['last_name']??'','email'=>$u['email']??'','subscription_name'=>(string)$q->fetchColumn(),'user_id'=>(string)$id],$extra);
 }
-function emailTemplateSend(PDO $pdo,string $name,int $id): bool {
-    try { $row=emailTemplateFind($pdo,$name); if(!$row)return false; $values=emailTemplateValues($pdo,$id); [$subject,$body]=emailTemplateRender($row,$values); require_once __DIR__.'/mailer.php'; return sendApplicationEmail($values['email'],$subject,$body,true); } catch(Throwable $e){error_log('Email template: notification unavailable.');return false;}
+function emailTemplateSend(PDO $pdo,string $name,int $id,array $extra=[]): bool {
+    try { $row=emailTemplateFind($pdo,$name); if(!$row){error_log("Email template unavailable: ".$name);return false;} $values=emailTemplateValues($pdo,$id,$extra); [$subject,$body]=emailTemplateRender($row,$values); require_once __DIR__.'/mailer.php'; return emailTemplateDeliver($name, $values['email'], $subject, $body); } catch(Throwable $e){error_log('Email template: notification unavailable.');return false;}
+}
+
+// Delivery is deliberately separate from the committed business transaction.
+function emailTemplateDeliver(string $name, string $recipient, string $subject, string $body): bool {
+    if (!filter_var($recipient, FILTER_VALIDATE_EMAIL)) { error_log('Email notification: invalid recipient for '.$name); return false; }
+    require_once __DIR__.'/mailer.php';
+    $ok = sendApplicationEmail($recipient, $subject, $body, true);
+    error_log('Email notification: '.$name.($ok ? ' accepted by SMTP' : ' SMTP failed'));
+    return $ok;
+}
+function emailFormNotifications(PDO $pdo, array $form, string $recipient, array $values = [], int $memberId = 0): void {
+    try {
+        $extra = ['email'=>$recipient];
+        foreach (['first_name','last_name'] as $key) {
+            if (isset($values[$key]) && is_scalar($values[$key])) $extra[$key] = (string)$values[$key];
+        }
+        if (!isset($extra['first_name']) && isset($values['yourname']) && is_scalar($values['yourname'])) $extra['first_name'] = (string)$values['yourname'];
+        foreach (['post_title','post_date','post_start_date','post_expire_date','post_location','post_category','post_tags','post_author','post_price','post_org_url','post_status','post_url'] as $key) {
+            if (isset($values[$key]) && is_scalar($values[$key])) $extra[$key] = (string)$values[$key];
+        }
+        $context = emailTemplateValues($pdo, $memberId, $extra);
+        $jobs = [];
+        if ((int)($form['form_email_on'] ?? 0) === 1) $jobs[] = [(string)($form['email_template'] ?? ''), $recipient];
+        if ((int)($form['email_admin'] ?? 0) === 1) {
+            foreach (array_unique(preg_split('/[;,\s]+/', trim((string)($form['form_email_recipient'] ?? '')), -1, PREG_SPLIT_NO_EMPTY)) as $address) $jobs[] = [(string)($form['email_template_admin'] ?? ''), $address];
+        }
+        foreach ($jobs as [$name,$address]) {
+            try {
+                $row = emailTemplateFind($pdo,$name);
+                if (!$row) { error_log('Email notification: missing or disabled template '.$name); continue; }
+                [$subject,$body] = emailTemplateRender($row,$context);
+                emailTemplateDeliver($name,$address,$subject,$body);
+            } catch (Throwable $e) { error_log('Email notification: template rendering failed for '.$name); }
+        }
+    } catch (Throwable $e) { error_log('Email notification: form configuration unavailable'); }
+}
+// Event keys are application actions; template associations are stored in the database.
+function emailNotifyEvent(PDO $pdo, string $event, int $memberId): void {
+    try {
+        $q = $pdo->prepare("SELECT email_name FROM email_templates WHERE triggers = ? AND LOWER(email_type) <> 'disabled' ORDER BY email_id");
+        $q->execute([$event]);
+        foreach (array_unique($q->fetchAll(PDO::FETCH_COLUMN)) as $name) emailTemplateSend($pdo,$name,$memberId);
+    } catch (Throwable $e) { error_log('Email notification: event lookup failed for '.$event); }
 }

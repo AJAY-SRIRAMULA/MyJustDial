@@ -5,7 +5,7 @@ return [
     'render' => static function (PDO $pdo): string {
         global $config;
         $email = (string)($GLOBALS['day11LoginEmail'] ?? '');
-        return renderPublicLoginForm($pdo, '[form=member_login]', csrfToken(), $email,
+        return renderPublicLoginForm($pdo, '[form=example_form]', csrfToken(), $email,
             $config['base_url'] . '/public/login.php');
     },
 ];

@@ -1,7 +1,8 @@
 <?php
 require __DIR__ . '/../includes/bootstrap.php';
 require __DIR__ . '/../includes/public_website.php';
-require __DIR__ . '/../includes/public_forms.php';
+require_once __DIR__ . '/../includes/menu_manager.php';
+require_once __DIR__ . '/../includes/public_forms.php';
 require_once __DIR__ . '/../includes/login_widgets.php';
 
 $settings = getPublicWebsiteSettings($pdo);
@@ -67,6 +68,7 @@ $bannerImage = $baseUrl . '/public/assets/images/hero-lake.jpg';
     <link rel="stylesheet" href="<?= e($baseUrl) ?>/public/assets/css/website.css?v=<?= (int)$websiteCssVersion ?>">
     <link rel="stylesheet" href="<?= e($baseUrl) ?>/public/assets/css/login.css?v=<?= (int)$loginCssVersion ?>">
 <link rel="icon" type="image/svg+xml" href="<?=e($config['base_url'])?>/assets/images/favicons/public-favicon.svg">
+    <link rel="stylesheet" href="<?= e($baseUrl) ?>/public/assets/css/menu-manager.css">
 </head>
 <body class="login-page membership-page">
     <header class="public-header">
@@ -89,30 +91,12 @@ $bannerImage = $baseUrl . '/public/assets/images/hero-lake.jpg';
             </a>
 
             <div class="header-actions">
-                <a class="header-phone" href="tel:<?= e($phoneNumber) ?>"><?= e($phoneNumber) ?></a>
-                <a href="<?= e($baseUrl) ?>/public/contact.php">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m4 7 8 6 8-6"></path></svg>
-                    Contact
-                </a>
-                <a href="<?= e($baseUrl) ?>/public/login.php" aria-current="page">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"></path><path d="M14 16l5-4-5-4M19 12H9"></path></svg>
-                    Login
-                </a>
-                <a class="join-button" href="<?= e($baseUrl) ?>/public/membership.php">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4"></circle></svg>
-                    Members – Join Today
-                </a>
-            </div>
+                <a class="header-phone" href="tel:<?= e($phoneNumber) ?>"><?= e($phoneNumber) ?></a><?= mmPublic($pdo, 'header_mini_nav', $baseUrl) ?? '' ?></div>
         </div>
     </header>
 
     <nav class="public-nav" aria-label="Main navigation">
-        <div class="site-container nav-inner">
-            <a href="<?= e($baseUrl) ?>/public/index.php">Home</a>
-            <a href="<?= e($baseUrl) ?>/public/search.php">Search Directory</a>
-            <a href="<?= e($baseUrl) ?>/public/index.php#how-it-works">How It Works</a>
-            <a href="<?= e($baseUrl) ?>/public/index.php#website-blog">Website Blog</a>
-        </div>
+        <div class="site-container nav-inner"><?= mmPublic($pdo, 'main_menu', $baseUrl) ?? '' ?></div>
     </nav>
 
     <main class="login-main">
@@ -125,22 +109,24 @@ $bannerImage = $baseUrl . '/public/assets/images/hero-lake.jpg';
 
         <section class="login-content">
             <div class="login-card">
-                <h2><?= e($loginForm['form_title'] ?? 'Member Login') ?></h2>
+                <?php
+                $GLOBALS['public_rendered_form_titles'] = [];
+                $loginBody = renderPublicShortcodes($pdo, '[widget=Member Login Form]');
+                $titles = $GLOBALS['public_rendered_form_titles'];
+                unset($GLOBALS['public_rendered_form_titles']);
+                ?>
+                <?php if ($titles): ?><h2><?= e(implode(' / ', array_unique($titles))) ?></h2><?php endif; ?>
 
                 <?php if ($error !== ''): ?>
                     <div class="login-message" role="alert"><?= e($error) ?></div>
                 <?php endif; ?>
 
-                <?php $loginWidget = memberLoginWidget($pdo, MEMBER_LOGIN_PARENT_WIDGET); ?>
-                <?= $loginWidget
-                    ? renderStandaloneLoginWidget($pdo, $loginWidget, $email)
-                    : renderPublicLoginForm($pdo, $loginShortcode, csrfToken(), $email) ?>
+                <?= $loginBody ?>
 
-                <div class="login-signup">
-                    Don't Have an Account? <a href="<?= e($baseUrl) ?>/public/membership.php">Get Listed<br>Today</a>
-                </div>
+                <div class="login-signup"><?= mmPublic($pdo, 'login_form_buttons', $baseUrl) ?? '' ?></div>
             </div>
         </section>
+    <?php require_once __DIR__.'/../includes/sidebar_manager.php'; $assignedSidebar = smPublic($pdo, 'login'); if ($assignedSidebar !== ''): ?><aside class="site-container"><?= $assignedSidebar ?></aside><?php endif; ?>
     </main>
 
     <footer class="public-footer">
@@ -158,21 +144,7 @@ $bannerImage = $baseUrl . '/public/assets/images/hero-lake.jpg';
                     </a>
                 <?php endif; ?>
             </div>
-            <div class="footer-column">
-                <strong>Website</strong>
-                <a href="<?= e($baseUrl) ?>/public/index.php#how-it-works">How It Works</a>
-                <a href="<?= e($baseUrl) ?>/public/contact.php">Contact Us</a>
-            </div>
-            <div class="footer-column">
-                <strong>Search</strong>
-                <a href="<?= e($baseUrl) ?>/public/search.php">Browse Directory</a>
-                <a href="<?= e($baseUrl) ?>/public/search.php">Search by Category</a>
-            </div>
-            <div class="footer-column">
-                <strong>Support</strong>
-                <a href="<?= e($baseUrl) ?>/public/login.php">Member Login</a>
-                <a href="<?= e($baseUrl) ?>/public/contact.php?topic=password-reset">Reset Password</a>
-            </div>
+            <?= mmPublic($pdo, 'footer_menu', $baseUrl) ?? '' ?>
             <a class="footer-join-button" href="<?= e($baseUrl) ?>/public/membership.php">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4"></circle></svg>
                 Members – Join Today

@@ -69,6 +69,7 @@ $formatWidgetDate = static function ($value): array {
 };
 
 $rows = [];
+$defaultRows = [];
 $total = 0;
 
 if (tableExists($pdo, 'data_widgets')) {
@@ -101,6 +102,10 @@ if (tableExists($pdo, 'data_widgets')) {
         $params[] = (string) $_GET['date_to'];
     }
 
+    $defaultQuery = $pdo->prepare('SELECT * FROM data_widgets' . $where . " AND widget_type = 'Default' ORDER BY " . $order);
+    $defaultQuery->execute($params);
+    $defaultRows = $defaultQuery->fetchAll();
+    $where .= " AND widget_type <> 'Default'";
     $count = $pdo->prepare('SELECT COUNT(*) FROM data_widgets' . $where);
     $count->execute($params);
 
@@ -522,7 +527,31 @@ require __DIR__ . '/../../../includes/header.php';
 
     <section class="wm-panel wm-default">
         <h2>Default Widgets</h2>
-        <p>Default widget templates are managed by Brilliant Directories. This local database contains <?= $total ?> widget record(s); no additional default templates were supplied.</p>
+        <p><?= count($defaultRows) ?> matching default widget(s). Use Edit to customize a widget or change its type.</p>
+        <div class="wm-table-wrap">
+            <table class="wm-table">
+                <thead><tr><th>ID</th><th>Actions</th><th>DEFAULT WIDGETS</th><th>STATUS</th><th>CREATED</th><th>UPDATED</th></tr></thead>
+                <tbody>
+                <?php foreach ($defaultRows as $widget):
+                    $id = (int)$widget['widget_id'];
+                    $enabled = $widget['widget_viewport'] !== 'disabled';
+                    $shortcode = widgetPublicShortcode($pdo, $widget);
+                    $createdDate = $formatWidgetDate($widget['date_updated'] ?? '');
+                    $updatedDate = $formatWidgetDate($widget['revision_timestamp'] ?? $widget['date_updated'] ?? '');
+                ?>
+                    <tr>
+                        <td><?= $id ?></td>
+                        <td><a class="wm-black" href="edit.php?id=<?= $id ?>">Edit</a> <button class="wm-copy" type="button" data-copy="<?= e($shortcode) ?>">Copy Shortcode</button></td>
+                        <td><a href="edit.php?id=<?= $id ?>"><?= e($widget['widget_name']) ?></a></td>
+                        <td><span class="wm-status <?= $enabled ? '' : 'off' ?>"><?= $enabled ? 'Enabled' : 'Disabled' ?></span></td>
+                        <td><?= e($createdDate[0]) ?> <small><?= e($createdDate[1]) ?></small></td>
+                        <td><?= e($updatedDate[0]) ?> <small><?= e($updatedDate[1]) ?></small></td>
+                    </tr>
+                <?php endforeach; ?>
+                <?php if (!$defaultRows): ?><tr><td colspan="6" class="wm-empty">No default widgets found.</td></tr><?php endif; ?>
+                </tbody>
+            </table>
+        </div>
     </section>
 
 </div>
@@ -584,6 +613,7 @@ require __DIR__ . '/../../../includes/header.php';
                 <select name="widget_type">
                     <option>Widget</option>
                     <option>Custom</option>
+                    <option value="Default">Default Widget</option>
                 </select>
             </label>
 

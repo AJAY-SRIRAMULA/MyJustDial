@@ -1,6 +1,7 @@
 <?php
 require __DIR__ . '/../../../includes/bootstrap.php';
 require __DIR__ . '/../../../includes/auth.php';
+require_once __DIR__ . '/../../../includes/form_fields.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk') {
     verifyCsrf();
@@ -170,12 +171,15 @@ if ($action === 'delete') {
 
     $newName = $form['form_name'] . ($action === 'customize' ? '_custom' : '_copy');
     $suffix = 2;
+    $checkFields = $pdo->prepare('SELECT COUNT(*) FROM form_fields WHERE form_name = ?');
     $check = $pdo->prepare('SELECT COUNT(*) FROM forms WHERE form_name = ?');
 
     while (true) {
         $check->execute([$newName]);
 
-        if (!(int)$check->fetchColumn()) {
+        $nameExists = (int)$check->fetchColumn();
+        $checkFields->execute([$newName]);
+        if (!$nameExists && !(int)$checkFields->fetchColumn()) {
             break;
         }
 
@@ -234,8 +238,8 @@ if ($action === 'delete') {
         $publicAlias = '';
     }
 
-    $customShortcode = $publicAlias !== ''
-        ? '[form=' . $publicAlias . ']'
+    $customShortcode = $action === 'customize'
+        ? (trim((string)$form['short_code']) ?: '[form=' . $form['form_name'] . ']')
         : '[form=' . $newName . ']';
 
     $insert = $pdo->prepare(
@@ -313,7 +317,7 @@ if ($action === 'delete') {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
 
-    foreach ($fields as $field) {
+    foreach (uniqueConfiguredFormFields($fields->fetchAll(PDO::FETCH_ASSOC)) as $field) {
         $copy->execute([
             $newName,
             $field['field_text'],

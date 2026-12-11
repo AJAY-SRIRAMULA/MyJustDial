@@ -1,0 +1,11 @@
+/* Training-only layout; shared form styles remain intact. */
+.training-page .contact-content { padding: 32px 0 72px; }
+.training-page .training-content { display: block; }
+.training-page .training-shortcodes { width: 100%; min-width: 0; }
+.training-page .training-shortcodes .public-dynamic-form { width: 100%; max-width: none; }
+.training-page .training-shortcodes .public-form-field > label { font-size: 14px; }
+.training-page .training-shortcodes .public-form-field input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+.training-page .training-shortcodes .public-form-field select,
+.training-page .training-shortcodes .public-form-field textarea { min-height: 38px; font-size: 13px; }
+.training-page .training-sidebar { margin-top: 24px; }
+@media (max-width: 600px) { .training-page .contact-content { padding: 24px 0 48px; } }

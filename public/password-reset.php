@@ -1,7 +1,8 @@
 <?php
 require __DIR__ . '/../includes/bootstrap.php';
 require __DIR__ . '/../includes/public_website.php';
-require __DIR__ . '/../includes/public_forms.php';
+require_once __DIR__ . '/../includes/menu_manager.php';
+require_once __DIR__ . '/../includes/public_forms.php';
 require __DIR__ . '/../includes/password_retrieval.php';
 $settings = getPublicWebsiteSettings($pdo);
 $baseUrl = $config['base_url'];
@@ -24,6 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <link rel="stylesheet" href="<?= e($baseUrl) ?>/public/assets/css/login.css">
 <link rel="stylesheet" href="<?= e($baseUrl) ?>/public/assets/css/contact.css">
 <link rel="stylesheet" href="<?= e($baseUrl) ?>/assets/css/password-retrieval.css">
+    <link rel="stylesheet" href="<?= e($baseUrl) ?>/public/assets/css/menu-manager.css">
 </head><body class="login-page membership-page password-retrieval-page">
     <header class="public-header">
         <div class="site-container header-inner">
@@ -45,30 +47,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </a>
 
             <div class="header-actions">
-                <a class="header-phone" href="tel:<?= e($phoneNumber) ?>"><?= e($phoneNumber) ?></a>
-                <a href="<?= e($baseUrl) ?>/public/contact.php">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m4 7 8 6 8-6"></path></svg>
-                    Contact
-                </a>
-                <a href="<?= e($baseUrl) ?>/public/login.php" aria-current="page">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"></path><path d="M14 16l5-4-5-4M19 12H9"></path></svg>
-                    Login
-                </a>
-                <a class="join-button" href="<?= e($baseUrl) ?>/public/membership.php">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4"></circle></svg>
-                    Members – Join Today
-                </a>
-            </div>
+                <a class="header-phone" href="tel:<?= e($phoneNumber) ?>"><?= e($phoneNumber) ?></a><?= mmPublic($pdo, 'header_mini_nav', $baseUrl) ?? '' ?></div>
         </div>
     </header>
 
     <nav class="public-nav" aria-label="Main navigation">
-        <div class="site-container nav-inner">
-            <a href="<?= e($baseUrl) ?>/public/index.php">Home</a>
-            <a href="<?= e($baseUrl) ?>/public/search.php">Search Directory</a>
-            <a href="<?= e($baseUrl) ?>/public/index.php#how-it-works">How It Works</a>
-            <a href="<?= e($baseUrl) ?>/public/index.php#website-blog">Website Blog</a>
-        </div>
+        <div class="site-container nav-inner"><?= mmPublic($pdo, 'main_menu', $baseUrl) ?? '' ?></div>
     </nav>
 
 <main class="login-content"><div class="login-card"><h2>Reset Password</h2>
@@ -78,7 +62,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <div class="login-field"><label for="new-password">New Password</label><input id="new-password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="72"></div>
 <div class="login-field"><label for="confirm-password">Confirm Password</label><input id="confirm-password" name="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="72"></div>
 <button class="login-submit" type="submit">Reset Password</button></form><?php endif; ?>
-<div class="login-signup"><a href="<?= e($baseUrl) ?>/public/login.php">Back to Login Page</a></div></div></main>
+<div class="login-signup"><a href="<?= e($baseUrl) ?>/public/login.php">Back to Login Page</a></div></div><?php require_once __DIR__.'/../includes/sidebar_manager.php'; $assignedSidebar = smPublic($pdo, 'password-reset'); if ($assignedSidebar !== ''): ?><aside class="site-container"><?= $assignedSidebar ?></aside><?php endif; ?>
+    </main>
     <footer class="public-footer">
         <div class="site-container footer-main">
             <div class="footer-about">
@@ -94,21 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </a>
                 <?php endif; ?>
             </div>
-            <div class="footer-column">
-                <strong>Website</strong>
-                <a href="<?= e($baseUrl) ?>/public/index.php#how-it-works">How It Works</a>
-                <a href="<?= e($baseUrl) ?>/public/contact.php">Contact Us</a>
-            </div>
-            <div class="footer-column">
-                <strong>Search</strong>
-                <a href="<?= e($baseUrl) ?>/public/search.php">Browse Directory</a>
-                <a href="<?= e($baseUrl) ?>/public/search.php">Search by Category</a>
-            </div>
-            <div class="footer-column">
-                <strong>Support</strong>
-                <a href="<?= e($baseUrl) ?>/public/login.php">Member Login</a>
-                <a href="<?= e($baseUrl) ?>/public/password-retrieval.php">Reset Password</a>
-            </div>
+            <?= mmPublic($pdo, 'footer_menu', $baseUrl) ?? '' ?>
             <a class="footer-join-button" href="<?= e($baseUrl) ?>/public/membership.php">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4"></circle></svg>
                 Members – Join Today

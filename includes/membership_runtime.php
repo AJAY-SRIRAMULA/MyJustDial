@@ -57,3 +57,9 @@ function memberPhotoDestinationRecord(PDO $pdo, int $memberId, array $permission
     }
     return null;
 }
+
+function membershipProfileMessagesAllowed(PDO $pdo, int $planId): bool {
+    $meta = membershipDashboardSettings($pdo, $planId);
+    $plan = membershipPlanFor($pdo, $planId);
+    return (string)($meta['show_send_message'] ?? '1') === '1' && (string)($plan['receive_messages'] ?? '1') === '1';
+}

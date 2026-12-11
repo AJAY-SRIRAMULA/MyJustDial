@@ -1,6 +1,7 @@
 <?php
 require __DIR__ . '/../includes/bootstrap.php';
 require __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/email_templates.php';
 
 $action = (string)($_POST['action'] ?? $_GET['action'] ?? '');
 $memberId = (int)($_POST['member_id'] ?? $_GET['id'] ?? 0);
@@ -14,8 +15,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'bulk-deactivate') {
         redirect('/admin/search-members.php');
     }
     $placeholders = implode(',', array_fill(0, count($memberIds), '?'));
+    $changed = $pdo->prepare("SELECT user_id FROM users_data WHERE active <> 0 AND user_id IN ($placeholders)");
+    $changed->execute($memberIds);
+    $changedIds = $changed->fetchAll(PDO::FETCH_COLUMN);
     $bulkUpdate = $pdo->prepare("UPDATE users_data SET active = 0 WHERE user_id IN ($placeholders)");
     $bulkUpdate->execute($memberIds);
+    foreach ($changedIds as $changedId) emailNotifyEvent($pdo, 'account-status-changed', (int)$changedId);
     flash('success', $bulkUpdate->rowCount() . ' member account(s) deactivated.');
     redirect('/admin/search-members.php');
 }
@@ -68,12 +73,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'delete-account') {
         $update = $pdo->prepare('UPDATE users_data SET active = 0 WHERE user_id = ?');
         $update->execute([$memberId]);
+        if ($update->rowCount()) emailNotifyEvent($pdo, 'account-status-changed', $memberId);
         flash('success', 'Member account deactivated.');
         redirect('/admin/search-members.php');
     }
     if ($action === 'activate-account') {
         $update = $pdo->prepare('UPDATE users_data SET active = 2 WHERE user_id = ?');
         $update->execute([$memberId]);
+        if ($update->rowCount()) { emailNotifyEvent($pdo, 'account-activated', $memberId); emailNotifyEvent($pdo, 'account-status-changed', $memberId); }
         flash('success', 'Member account activated.');
         redirect('/admin/search-members.php');
     }

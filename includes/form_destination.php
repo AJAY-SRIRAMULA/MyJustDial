@@ -59,9 +59,13 @@ function splitDestinationFields(array $columns, string $key, array $submitted): 
 {
     $direct = [];
     $metadata = [];
-    $protected = ['password', 'password_hash', 'password_confirm', 'email_confirm', 'g-recaptcha-response', 'csrf_token', 'razorpay_order_id', 'razorpay_payment_id', 'razorpay_signature', 'token', 'cookie', 'active', 'verified', 'admin_id', 'role_id', 'subscription_id', 'user_id', 'parent_id', 'featured', 'signup_date', 'last_login', 'modtime', 'google_id', 'facebook_id', 'api_key', 'secret', 'role', 'permissions'];
+    $protected = ['password', 'password_hash', 'password_confirm', 'email_confirm', 'g-recaptcha-response', 'csrf_token', 'razorpay_order_id', 'razorpay_payment_id', 'razorpay_signature', 'token', 'cookie', 'active', 'verified', 'admin_id', 'role_id', 'subscription_id', 'user_id', 'parent_id', 'featured', 'signup_date', 'last_login', 'modtime', 'google_id', 'facebook_id', 'api_key', 'secret', 'permissions'];
     foreach ($submitted as $name => $value) {
         if (str_starts_with(strtolower($name), '__mjd_owner_') || $name === $key || in_array(strtolower($name), $protected, true)) {
+            continue;
+        }
+        // A custom role label is metadata, never an authorization-column update.
+        if (strtolower($name) === 'role' && in_array($name, $columns, true)) {
             continue;
         }
         if (in_array($name, $columns, true)) {

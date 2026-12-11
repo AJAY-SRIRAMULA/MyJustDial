@@ -404,7 +404,7 @@
     }
     var map = { email: 'email', tel: 'tel', number: 'number', password: 'password', url: 'url', date: 'date', 'datetime-local': 'datetime-local', file: 'file', price: 'text' };
     var it = map[t] || 'text';
-    return '<input class="pv-control" type="' + it + '" disabled placeholder="' + ph + '"' + (it === 'file' ? '' : ' value="' + val + '"') + '>';
+    return '<input class="pv-control" type="' + it + '"' + (it === 'file' ? '' : ' disabled') + ' placeholder="' + ph + '"' + (it === 'file' ? '' : ' value="' + val + '"') + '>';
   }
   function pvField(f) {
     var s = f.settings || {};

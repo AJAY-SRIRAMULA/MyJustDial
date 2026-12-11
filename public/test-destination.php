@@ -1,6 +1,6 @@
 <?php
 require __DIR__ . '/../includes/bootstrap.php';
-require __DIR__ . '/../includes/public_forms.php';
+require_once __DIR__ . '/../includes/public_forms.php';
 
 $testShortcode = '[form=contact_form]';
 $message = '';

@@ -2,6 +2,7 @@
 if (isset($_GET['change'])) { require __DIR__ . '/account/change-membership.php'; return; }
 require __DIR__ . '/../includes/bootstrap.php';
 require __DIR__ . '/../includes/public_website.php';
+require_once __DIR__ . '/../includes/menu_manager.php';
 
 $settings = getPublicWebsiteSettings($pdo);
 $baseUrl = $config['base_url'];
@@ -43,6 +44,7 @@ $formatPrice = static fn($amount) => number_format((float)$amount, 2, '.', ',');
         }
     </style>
 <link rel="icon" type="image/svg+xml" href="<?=e($config['base_url'])?>/assets/images/favicons/public-favicon.svg">
+    <link rel="stylesheet" href="<?= e($baseUrl) ?>/public/assets/css/menu-manager.css">
 </head>
 <body class="membership-page">
     <header class="public-header">
@@ -65,39 +67,12 @@ $formatPrice = static fn($amount) => number_format((float)$amount, 2, '.', ',');
             </a>
 
             <div class="header-actions">
-                <a class="header-phone" href="tel:<?= e($phoneNumber) ?>"><?= e($phoneNumber) ?></a>
-                <a href="<?= e($baseUrl) ?>/public/contact.php">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <rect x="3" y="5" width="18" height="14" rx="2"></rect>
-                        <path d="m4 7 8 6 8-6"></path>
-                    </svg>
-                    Contact
-                </a>
-                <a href="<?= e($baseUrl) ?>/public/login.php">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"></path>
-                        <path d="M14 16l5-4-5-4M19 12H9"></path>
-                    </svg>
-                    Login
-                </a>
-                <a class="join-button" href="<?= e($baseUrl) ?>/public/membership.php">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <circle cx="12" cy="12" r="9"></circle>
-                        <circle cx="12" cy="12" r="4"></circle>
-                    </svg>
-                    Members – Join Today
-                </a>
-            </div>
+                <a class="header-phone" href="tel:<?= e($phoneNumber) ?>"><?= e($phoneNumber) ?></a><?= mmPublic($pdo, 'header_mini_nav', $baseUrl) ?? '' ?></div>
         </div>
     </header>
 
     <nav class="public-nav" aria-label="Main navigation">
-        <div class="site-container nav-inner">
-            <a href="<?= e($baseUrl) ?>/public/index.php">Home</a>
-            <a href="<?= e($baseUrl) ?>/public/search.php">Search Directory</a>
-            <a href="<?= e($baseUrl) ?>/public/index.php#how-it-works">How It Works</a>
-            <a href="<?= e($baseUrl) ?>/public/index.php#website-blog">Website Blog</a>
-        </div>
+        <div class="site-container nav-inner"><?= mmPublic($pdo, 'main_menu', $baseUrl) ?? '' ?></div>
     </nav>
 
     <main class="day10-join">
@@ -107,6 +82,7 @@ $formatPrice = static fn($amount) => number_format((float)$amount, 2, '.', ',');
             <p>Build your online presence and reach more customers.<br>Compare our membership options and choose the right plan for your business.</p>
         </section>
         <section class="site-container day10-comparison" id="plans">
+            <?= mmPublic($pdo, 'pricing_menu', $baseUrl) ?? '' ?>
             <?php if ($plans): ?>
                 <div class="day10-scroll" tabindex="0" aria-label="Membership comparison">
                     <table class="day10-table">
@@ -127,12 +103,13 @@ $formatPrice = static fn($amount) => number_format((float)$amount, 2, '.', ',');
                                 <?php elseif ((int)$plan[$key] === 1): ?><span class="day10-yes" aria-label="Included">✓</span>
                                 <?php else: ?><span class="day10-no" aria-label="Not included">—</span><?php endif; ?>
                             </td><?php endforeach; ?></tr><?php endforeach; ?></tbody>
-                        <tfoot><tr><th scope="row">Ready to join?</th><?php foreach ($plans as $i => $plan): ?><td><a class="day10-button day10-tone-<?= $i % 3 ?>" href="<?= e($baseUrl) ?>/public/signup.php?plan_id=<?= (int)$plan['subscription_id'] ?>">Join Now<span class="day10-sr"> – <?= e($plan['subscription_name']) ?></span></a></td><?php endforeach; ?></tr></tfoot>
+                        <tfoot><tr><th scope="row">Ready to join?</th><?php foreach ($plans as $i => $plan): ?><td><a class="day10-button day10-tone-<?= $i % 3 ?>" href="<?= e(mpSignupUrl($baseUrl, (int)$plan['subscription_id'], $plan['meta'])) ?>">Join Now<span class="day10-sr"> – <?= e($plan['subscription_name']) ?></span></a></td><?php endforeach; ?></tr></tfoot>
                     </table>
                 </div>
                 <p class="day10-note">Already a member? <a href="<?= e($baseUrl) ?>/public/login.php">Sign in to your account</a>.</p>
             <?php else: ?><p class="day10-note">No membership plans are currently available for registration.</p><?php endif; ?>
         </section>
+    <?php require_once __DIR__.'/../includes/sidebar_manager.php'; $assignedSidebar = smPublic($pdo, 'membership'); if ($assignedSidebar !== ''): ?><aside class="site-container"><?= $assignedSidebar ?></aside><?php endif; ?>
     </main>
 
     <footer class="public-footer">
@@ -154,20 +131,7 @@ $formatPrice = static fn($amount) => number_format((float)$amount, 2, '.', ',');
                 <?php endif; ?>
             </div>
 
-            <div class="footer-column">
-                <strong>Quick Links</strong>
-                <a href="<?= e($baseUrl) ?>/public/index.php">Home</a>
-                <a href="<?= e($baseUrl) ?>/public/search.php">Search Directory</a>
-                <a href="<?= e($baseUrl) ?>/public/index.php#how-it-works">How It Works</a>
-                <a href="<?= e($baseUrl) ?>/public/index.php#website-blog">Website Blog</a>
-            </div>
-
-            <div class="footer-column">
-                <strong>For Members</strong>
-                <a href="<?= e($baseUrl) ?>/public/login.php">Member Login</a>
-                <a href="<?= e($baseUrl) ?>/public/login.php">Reset Password</a>
-                <a href="<?= e($baseUrl) ?>/public/membership.php">Membership Plans</a>
-            </div>
+            <?= mmPublic($pdo, 'footer_menu', $baseUrl) ?? '' ?>
 
             <div class="footer-column footer-contact-column">
                 <strong>Contact Us</strong>

@@ -1,0 +1,6 @@
+Options -Indexes
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^account/([a-zA-Z0-9_-]+)/view/?$ public/account/posts.php?slug=$1 [QSA,L]
+RewriteRule ^account/([a-zA-Z0-9_-]+)/add/?$ public/account/posts.php?slug=$1&add=1 [QSA,L]
+</IfModule>

@@ -5,6 +5,9 @@ config/config.local.php
 config/config.php
 
 # Runtime / uploaded data
+/public/uploads/forms/
+/public/uploads/member_posts/*
+!/public/uploads/member_posts/.htaccess
 uploads/*
 !uploads/member_files/
 !uploads/member_files/.htaccess

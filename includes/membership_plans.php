@@ -10,6 +10,34 @@ function mpPutMeta(PDO $pdo,int $id,string $key,string $value): void {
     $q=$pdo->prepare('DELETE FROM users_meta WHERE `database`=? AND database_id=? AND `key`=?'); $q->execute(['subscription_types',$id,$key]);
     $q=$pdo->prepare('INSERT INTO users_meta (`database`,database_id,`key`,value,date_added) VALUES (?,?,?,?,?)'); $q->execute(['subscription_types',$id,$key,$value,date('YmdHis')]);
 }
+// Public signup identifiers are aliases; membership records still use numeric IDs.
+function mpSignupToken(int $id, array $meta): string {
+    $alias = trim((string)($meta['custom_checkout_url'] ?? ''));
+    return $alias !== '' ? $alias : (string)$id;
+}
+function mpSignupUrl(string $base, int $id, array $meta): string {
+    return $base.'/public/signup.php?plan_id='.rawurlencode(mpSignupToken($id, $meta));
+}
+function mpResolveSignupToken(PDO $pdo, string $token): int {
+    if ($token === '') return 0;
+    $ids = $pdo->query('SELECT subscription_id FROM subscription_types')->fetchAll(PDO::FETCH_COLUMN);
+    $matches = [];
+    foreach ($ids as $id) {
+        $id = (int)$id;
+        if ((string)$id === $token || strcasecmp(mpSignupToken($id, mpMeta($pdo, $id)), $token) === 0) $matches[] = $id;
+    }
+    return count($matches) === 1 ? $matches[0] : 0;
+}
+function mpValidateSignupToken(PDO $pdo, int $id, string $token): void {
+    if ($token === '') return;
+    if (!preg_match('/^[a-zA-Z0-9_-]+$/D', $token)) throw new RuntimeException('Signup URL may contain letters, numbers, hyphens and underscores only.');
+    // Reserve numeric identifiers for their own plan, including future plan IDs.
+    if (ctype_digit($token) && $token !== (string)$id) throw new RuntimeException('A numeric signup URL must match its membership plan ID.');
+    foreach ($pdo->query('SELECT subscription_id FROM subscription_types')->fetchAll(PDO::FETCH_COLUMN) as $other) {
+        if ((int)$other === $id) continue;
+        if (strcasecmp(mpSignupToken((int)$other, mpMeta($pdo, (int)$other)), $token) === 0 || (string)$other === $token) throw new RuntimeException('This signup URL is already used by another membership plan.');
+    }
+}
 function mpIds($value): array { return array_values(array_unique(array_filter(array_map('intval',explode(',',(string)$value))))); }
 function mpMap($value): array { $a=json_decode((string)$value,true); return is_array($a)?$a:[]; }
 function mpFields(array $options): array {

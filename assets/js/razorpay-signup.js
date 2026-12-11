@@ -1,5 +1,5 @@
 (function () {
-    const form = document.getElementById('membership-signup-form');
+    const form = document.querySelector('[data-membership-signup-form]');
     if (!form) return;
     const status = document.getElementById('payment-status');
     let busy = false;

@@ -57,7 +57,7 @@ if ($section === 'profile' && !in_array(true, $photoPermissions, true)) {
 $formName = membershipAccountForm($pdo, $member, $section, $formName);
 $fieldQuery = $pdo->prepare('SELECT * FROM form_fields WHERE form_name = ? ORDER BY field_order, field_id');
 $fieldQuery->execute([$formName]);
-$configured = $fieldQuery->fetchAll();
+$configured = uniqueConfiguredFormFields($fieldQuery->fetchAll(PDO::FETCH_ASSOC));
 $hasSpecialtyField = false;
 foreach ($configured as $configuredField) {
     if ((string)$configuredField['field_name'] === 'specialty_categories') $hasSpecialtyField = true;
@@ -370,7 +370,8 @@ try {
             $update->execute($values);
         }
     }
-    $widgetSubmittedFields = $_POST['widget_fields'] ?? [];
+    require_once __DIR__ . '/../../includes/widgets.php';
+    $widgetSubmittedFields = submittedConfiguredWidgetFields($pdo, $configured, $_POST['widget_fields'] ?? []);
 if (is_array($widgetSubmittedFields)) {
     foreach ($widgetSubmittedFields as $fieldName => $fieldValue) {
         $fieldName = trim((string)$fieldName);
@@ -439,6 +440,7 @@ if ($section === 'profile' && $destination[0] === 'users_photo' && $destination[
         $track->execute([$memberId, $formName]);
     }
     $pdo->commit();
+    commitConfiguredFormUploads();
     foreach ($savedFiles as $saved) {
         if (!empty($saved['backup']) && is_file($saved['backup'])) unlink($saved['backup']);
         if (!empty($saved['old_file']) && !empty($saved['filename']) && $saved['old_file'] !== $saved['filename']) {
@@ -448,7 +450,30 @@ if ($section === 'profile' && $destination[0] === 'users_photo' && $destination[
             if (!(int)$references->fetchColumn() && is_file($oldPath)) unlink($oldPath);
         }
     }
-    flash('success', 'Your ' . $section . ' information has been saved.');
+    require_once __DIR__ . '/../../includes/public_forms.php';
+    $noticeQuery = $pdo->prepare('SELECT * FROM forms WHERE form_name = ? LIMIT 1');
+    $noticeQuery->execute([$formName]);
+    $noticeForm = $noticeQuery->fetch(PDO::FETCH_ASSOC) ?: [];
+    $noticeId = (int)($noticeForm['form_id'] ?? 0);
+    if ($noticeId > 0) {
+        try {
+            require_once __DIR__ . '/../../includes/email_templates.php';
+            $memberQuery->execute([$memberId]);
+            $savedMember = $memberQuery->fetch(PDO::FETCH_ASSOC) ?: $member;
+            emailFormNotifications($pdo, $noticeForm, (string)($savedMember['email'] ?? ''), [], $memberId);
+        } catch (Throwable $notificationError) {
+            error_log('Member form notification failed: ' . $notificationError->getMessage());
+        }
+    }
+    $noticeSettings = publicFormSettings($pdo, ['form_id'=>$noticeId]);
+    $mode = $noticeSettings['after_submit'] ?? 'member';
+    $message = trim((string)($noticeSettings['success_message'] ?? '')) ?: 'Your ' . $section . ' information has been saved.';
+    if ($mode === 'redirect') {
+        $url = publicFormRedirectUrl((string)($noticeSettings['redirect_url'] ?? ''));
+        if ($url !== '') { header('Location: '.$url, true, 303); exit; }
+    }
+    if ($mode === 'member') flash('success', $message);
+    elseif ($mode !== 'none') $_SESSION['member_form_notice'][$memberId][$section][$noticeId] = ['mode'=>$mode,'message'=>$message];
 } catch (Throwable $exception) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     foreach ($savedFiles as $saved) {

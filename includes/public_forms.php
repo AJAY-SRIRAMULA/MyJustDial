@@ -4,6 +4,7 @@ require_once __DIR__ . '/form_destination.php';
 require_once __DIR__ . '/recaptcha.php';
 require_once __DIR__ . '/custom_components.php';
 require_once __DIR__ . '/widgets.php';
+require_once __DIR__ . '/form_uploads.php';
 
 function getPublicFormByShortcode(PDO $pdo, string $shortcode): ?array
 {
@@ -17,13 +18,6 @@ function getPublicFormByShortcode(PDO $pdo, string $shortcode): ?array
         $shortcode = 'newsletter_modal_signup';
     }
 
-    if ($shortcode === 'find_members') {
-        $defs = [['q','What do you need:','text','Name or Keyword'],['location','Search by location:','text','City or Post Code']];
-        $fields = [];
-        foreach ($defs as $i => $d) $fields[] = ['field_id'=>900000+$i,'field_name'=>$d[0],'field_text'=>$d[1],'field_type'=>$d[2],'field_placeholder'=>$d[3],'field_required'=>false,'default_value'=>'','field_options'=>'','field_sdesc'=>'','field_input_view'=>'1'];
-        return ['form_id'=>0,'form_name'=>'find_members','form_table'=>'form_inquiries','form_element_id'=>'','form_class'=>'','form_style'=>'','fields'=>$fields];
-    }
-
     $publicAliases = [
         'contact_form' => 'public_shortcode_contact_form',
         'member_login' => 'public_shortcode_member_login',
@@ -34,7 +28,13 @@ function getPublicFormByShortcode(PDO $pdo, string $shortcode): ?array
     $form = null;
     $mappedFormId = 0;
 
-    if (isset($publicAliases[$shortcode]) && tableExists($pdo, 'users_meta')) {
+    // Explicit saved shortcode wins over compatibility aliases.
+    $exact = $pdo->prepare("SELECT * FROM forms WHERE short_code = ? OR form_name = ? ORDER BY (short_code = ?) DESC, (form_action_type <> 'default') DESC, form_id DESC LIMIT 1");
+    $exact->execute(['[form='.$shortcode.']', $shortcode, '[form='.$shortcode.']']);
+    $form = $exact->fetch(PDO::FETCH_ASSOC) ?: null;
+    if ($form && ($form['form_action_type'] ?? '') === 'default' && isset($publicAliases[$shortcode])) $form = null;
+
+    if (!$form && isset($publicAliases[$shortcode]) && tableExists($pdo, 'users_meta')) {
         $mapping = $pdo->prepare(
             "SELECT m.database_id
              FROM users_meta m
@@ -248,7 +248,7 @@ function getPublicFormByShortcode(PDO $pdo, string $shortcode): ?array
     );
 
     $fields->execute([$form['form_name']]);
-    $form['fields'] = $fields->fetchAll(PDO::FETCH_ASSOC);
+    $form['fields'] = uniqueConfiguredFormFields($fields->fetchAll(PDO::FETCH_ASSOC));
 
     return $form;
 }
@@ -256,6 +256,21 @@ function getPublicFormByShortcode(PDO $pdo, string $shortcode): ?array
 function publicFormFieldType(array $field): string
 {
     return formFieldInternalType((string)($field['field_type'] ?? 'text'));
+}
+
+// Authentication is a form action, independent of the containing page or widget.
+function publicFormIsLogin(array $form, string $reference): bool
+{
+    $reference = preg_replace('/^\[form=([^\]]+)\]$/', '$1', trim($reference));
+    return strtolower((string)($form['form_action_type'] ?? '')) === 'login'
+        || in_array(strtolower($reference), ['member_login', 'member_login_custom', 'login_custom'], true)
+        || in_array(strtolower((string)($form['form_name'] ?? '')), ['member_login', 'member_login_custom', 'login_custom'], true);
+}
+
+function publicFormIsCredentialField(array $field): bool
+{
+    return publicFormFieldType($field) === 'password'
+        || preg_match('/(?:^|[^a-z0-9])(?:password|passcode|passwd|pwd)(?:$|[^a-z0-9])/i', (string)($field['field_name'] ?? '').' '.(string)($field['field_text'] ?? '')) === 1;
 }
 
 function publicFormFieldOptions(array $field): array
@@ -266,7 +281,57 @@ function publicFormFieldOptions(array $field): array
     ));
 }
 
-function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken): string
+function publicFormSettings(PDO $pdo, array $form): array {
+    $q = $pdo->prepare("SELECT value FROM users_meta WHERE `database`='forms' AND database_id=? AND `key`='form_settings_json' ORDER BY meta_id DESC LIMIT 1");
+    $q->execute([(int)$form['form_id']]);
+    return json_decode((string)$q->fetchColumn(), true) ?: [];
+}
+function publicFormRedirectUrl(string $url): string {
+    $url = trim($url);
+    if ($url === '' || preg_match('/[\x00-\x20\x7f]/', $url) || str_contains($url, chr(92)) || str_starts_with($url, '//')) return '';
+    if (str_starts_with($url, '/')) return $url;
+    if (filter_var($url, FILTER_VALIDATE_URL) && in_array(strtolower((string)parse_url($url, PHP_URL_SCHEME)), ['http','https'], true)) return $url;
+    return '';
+}
+// Keep runtime hooks separate from administrator-configured presentation attributes.
+function configuredFormAttributes(array $form, string $runtimeClass, string $defaultAction, string $defaultId = ''): string
+{
+    $id = trim((string)($form['form_element_id'] ?? '')) ?: $defaultId;
+    $class = trim($runtimeClass.' '.($form['form_class'] ?? ''));
+    $style = (string)($form['form_style'] ?? '');
+    $url = trim((string)($form['form_url'] ?? ''));
+    // Legacy Brilliant Directories API routes do not exist on this installation.
+    // Keep credential and CSRF submissions on the local origin.
+    if ($url === '' || str_starts_with($url, '/api/widget/') || preg_match('/[\x00-\x20\x7f]/', $url) || str_contains($url, chr(92)) || str_starts_with($url, '//') || parse_url($url, PHP_URL_SCHEME) !== null || parse_url($url, PHP_URL_HOST) !== null) $url = $defaultAction;
+    return ($id !== '' ? ' id="'.e($id).'"' : '').' class="'.e($class).'" style="'.e($style).'" action="'.e($url).'"';
+}
+
+// CSS properties that normally inherit must also reach controls with explicit theme styles.
+function configuredFormStyleScript(array $form): string
+{
+    if (trim((string)($form['form_style'] ?? '')) === '') return '';
+    return <<<'HTML'
+<script>(function(){
+const form=document.currentScript.previousElementSibling;
+if(!form || form.tagName!=='FORM') return;
+const inherited=/^(color|font(?:-.*)?|line-height|letter-spacing|word-spacing|text-align|text-transform|text-indent|text-shadow|direction|writing-mode|white-space|caret-color)$/;
+function apply(){form.querySelectorAll('input:not([type=hidden]),textarea,select,button,[contenteditable=true]').forEach(function(control){
+for(const property of form.style){if(inherited.test(property)) control.style.setProperty(property,form.style.getPropertyValue(property),form.style.getPropertyPriority(property));}
+});}
+apply(); new MutationObserver(apply).observe(form,{childList:true,subtree:true});
+})();</script>
+HTML;
+}
+
+function configuredFormReplacement(array $form, array $notice): string
+{
+    $id = ltrim(trim((string)($form['form_action_div'] ?? '')), '#');
+    if ($id === '' || ($notice['mode'] ?? '') !== 'message' || empty($notice['ok'])) return '';
+    $data = json_encode([$id,(string)($notice['message'] ?? '')], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_INVALID_UTF8_SUBSTITUTE);
+    return '<script>(function(){const data='.$data.';function replace(){const target=document.getElementById(data[0]);if(!target)return;const message=document.createElement("div");message.setAttribute("role","status");message.textContent=data[1];target.replaceChildren(message);}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",replace,{once:true});else replace();})();</script>';
+}
+
+function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken, ?string $submitAction = null, bool $memberPostCategories = false): string
 {
     if (in_array($shortcode, ['website_newsletter_signup_form', '[form=website_newsletter_signup_form]', '[form=newsletter_modal_signup]'], true)) {
         $shortcode = 'newsletter_modal_signup';
@@ -274,7 +339,7 @@ function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken): strin
     $form = getPublicFormByShortcode($pdo, $shortcode);
 
     if (!$form) {
-        return '<div class="contact-form-alert contact-form-alert-error">The Contact Form is not available. Please create or enable the form in Admin → Toolbox → Form Manager.</div>';
+        return '<div class="contact-form-alert contact-form-alert-error">The requested form is not available. Please create or enable the form in Admin → Toolbox → Form Manager.</div>';
     }
 
     $settings = [];
@@ -283,12 +348,11 @@ function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken): strin
         $settingsQuery->execute([$form['form_id']]);
         $settings = json_decode((string)$settingsQuery->fetchColumn(), true) ?: [];
     }
-    $action = e($_SERVER['REQUEST_URI'] ?? '');
-    $html = '<form id="' . e($form['form_element_id'] ?: $form['form_name']) . '" class="public-dynamic-form ' . e($form['form_class'] ?? '') . '" style="' . e($form['form_style'] ?? '') . '" method="post" action="' . $action . '">';
+    $html = '<form'.configuredFormAttributes($form, 'public-dynamic-form', $submitAction ?? ($_SERVER['REQUEST_URI'] ?? ''), $form['form_name']).' method="post" enctype="multipart/form-data">';
 
     $html .= '<input type="hidden" name="public_form_shortcode" value="' . e(preg_match('/^\\[form=([a-zA-Z0-9\_-]+)\\]$/', trim($shortcode), $shortcodeMatches) ? $shortcodeMatches[1] : $shortcode) . '">';
     $html .= '<input type="hidden" name="csrf_token" value="' . e($csrfToken) . '">';
-    $html .= '<div class="public-form-honeypot" aria-hidden="true"><label>Leave this field empty<input type="text" name="website_address" tabindex="-1" autocomplete="off" data-fake-filler-ignore="true" hidden></label></div>';
+    $html .= '<div class="public-form-honeypot" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden;"><label>Leave this field empty<input type="text" name="website_address" tabindex="-1" autocomplete="off" data-fake-filler-ignore="true" hidden></label></div>';
 
     foreach ($form['fields'] as $field) {
         if ((string)($field['field_input_view'] ?? '1') === '0') {
@@ -301,11 +365,21 @@ function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken): strin
         $required = !empty($field['field_required']);
         $placeholder = !empty($settings['label_placeholder']) ? ($label ?: $name) : (string)$field['field_placeholder'];
         $value = (string)$field['default_value'];
-        if ($shortcode === 'find_members' && in_array($name, ['q', 'location'], true)) {
-            require_once __DIR__ . '/directory_search.php';
-            $value = directoryText($_GET, $name);
-        }
         $options = publicFormFieldOptions($field);
+        if ($memberPostCategories && ($type === 'top_category' || ($type === 'select' && preg_match('/categor/i', $name . ' ' . $label)))) {
+            require_once __DIR__ . '/directory_search.php';
+            $options = [];
+            foreach (directoryCategories($pdo) as $top) {
+                $options[] = (string)$top['name'];
+                foreach ($top['children'] as $sub) {
+                    $options[] = (string)$sub['name'];
+                    foreach ($sub['children'] as $child) $options[] = (string)$child;
+                }
+            }
+            $options = array_values(array_unique($options));
+            $placeholder = 'Select Category';
+        }
+
 
         if ($type === 'captcha') { $html .= renderConfiguredCaptcha($pdo); continue; }
         if ($type === 'submit') {
@@ -369,7 +443,7 @@ function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken): strin
         $requiredMark = $required ? '<span class="public-form-required" aria-hidden="true">*</span>' : '';
         $help = trim((string)$field['field_sdesc']);
 
-         $rating = $shortcode === 'listing_write_review' && $type === 'radio' && str_starts_with($name, 'rating_');
+         $rating = ($form['form_table'] ?? '') === 'users_reviews' && $type === 'radio' && str_starts_with($name, 'rating_');
         $html .= '<div class="public-form-field' . ($rating ? ' profile-rating-row' : '') . '"' . (($settings['label_position'] ?? '') === 'left' ? ' style="display:grid;grid-template-columns: minmax(100px, 1fr) 2fr;gap:10px;align-items:center"' : '') . '>';
 
         if ($type !== 'hidden') {
@@ -377,7 +451,9 @@ function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken): strin
             $html .= '<label' . ($newsletterPlaceholderLabel ? ' class="newsletter-placeholder-label"' : '') . ' for="' . e($id) . '">' . e($label ?: $name) . $requiredMark . '</label>';
         }
 
-        if ($type === 'textarea' || in_array($type, ['richtext', 'richtext_image', 'richtext_elements', 'richtext_media'], true)) {
+        if ($type === 'file') {
+            $html .= '<input type="file" id="' . e($id) . '" name="' . $inputName . '"' . $requiredAttribute . '>';
+        } elseif ($type === 'textarea' || in_array($type, ['richtext', 'richtext_image', 'richtext_elements', 'richtext_media'], true)) {
             $html .= '<textarea class="' . e($settings['input_class'] ?? '') . '" id="' . e($id) . '" name="' . $inputName . '" placeholder="' . e($placeholder) . '"' . $requiredAttribute . '>' . e($value) . '</textarea>';
         } elseif ($type === 'select' || $type === 'country' || $type === 'state' || $type === 'top_category' || $type === 'years') {
             $html .= '<select class="' . e($settings['input_class'] ?? '') . '" id="' . e($id) . '" name="' . $inputName . '"' . $requiredAttribute . '>';
@@ -430,15 +506,7 @@ function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken): strin
         $html .= '</div>';
     }
 
-    if ($shortcode === 'find_members') {
-        require_once __DIR__ . '/directory_search.php';
-        $html .= '<label class="directory-category-field">Category' . directoryCategorySelect($pdo, $_GET, 'fields') . '</label>';
-    }
-    // The synthetic Find Members widget is not a configured database form.
-    if ($shortcode === 'find_members' && (int)$form['form_id'] === 0) {
-        $html .= '<button class="public-form-submit" type="submit">Search Now</button>';
-    }
-    $html .= '</form>';
+    $html .= '</form>'.configuredFormStyleScript($form);
 
     return $html;
 }
@@ -466,6 +534,17 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
         return ['ok' => false, 'message' => 'This form is currently unavailable.'];
     }
 
+    if (publicFormIsLogin($form, $shortcode)) return ['ok'=>false, 'message'=>'Use the authentication handler for this form.'];
+
+    if ($profileMemberId !== null && $shortcode === 'bootstrap_get_match') {
+        require_once __DIR__.'/membership_runtime.php';
+        $targetPlan = $pdo->prepare('SELECT subscription_id FROM users_data WHERE user_id=? AND active=2');
+        $targetPlan->execute([$profileMemberId]);
+        $planId = $targetPlan->fetchColumn();
+        if ($planId === false || !membershipProfileMessagesAllowed($pdo, (int)$planId)) return ['ok'=>false,'message'=>'This member is not accepting messages.'];
+    }
+    $submissionSettings = publicFormSettings($pdo, $form);
+    if (($submissionSettings['after_submit'] ?? '') === 'member') return ['ok'=>false,'message'=>'Use the dedicated authenticated member or post editing page for this form.'];
     $captchaError = configuredCaptchaError($pdo, $form['fields']);
     if ($captchaError !== '') return ['ok' => false, 'message' => $captchaError];
 
@@ -478,7 +557,7 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
     }
 
     foreach ($form['fields'] as $field) {
-        if (publicFormFieldType($field) === 'password') {
+        if (publicFormIsCredentialField($field)) {
             return [
                 'ok' => false,
                 'message' => 'Password fields cannot be stored by standard forms. Use the dedicated Member Login Form.'
@@ -494,29 +573,6 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
 
     $values = [];
     $customValues = [];
-    $defaultFieldNames = [];
-    $defaultFields = $pdo->prepare(
-        "SELECT field_name
-         FROM form_fields
-         WHERE form_name = ? AND field_name <> ''"
-    );
-    $defaultFields->execute(['nxt_wave_form']);
-
-    foreach ($defaultFields->fetchAll(PDO::FETCH_COLUMN) as $defaultFieldName) {
-        $defaultFieldNames[(string)$defaultFieldName] = true;
-    }
-
-    if (!$defaultFieldNames) {
-        $defaultFieldNames = [
-            'yourname' => true,
-            'inquiry_email' => true,
-            'phone' => true,
-            'comments' => true,
-        ];
-    }
-
-    $defaultFieldNames['enter_a_message'] = true;
-
     $errors = [];
     $nameValue = '';
     $emailValue = '';
@@ -538,7 +594,10 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
             continue;
         }
 
-        $rawValue = $submitted[$fieldName] ?? '';
+        if ($type === 'file') {
+            try { $rawValue = configuredFormUpload('fields', $fieldName) ?? ''; }
+            catch (RuntimeException $ex) { $errors[] = $ex->getMessage(); continue; }
+        } else { $rawValue = $submitted[$fieldName] ?? ''; }
 
         if (is_array($rawValue)) {
             $rawValue = array_map(
@@ -558,16 +617,9 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
             continue;
         }
 
-        if ($isEmpty && $shortcode === 'listing_write_review' && str_starts_with($fieldName, 'rating_')) { continue; }
+        if ($isEmpty && ($form['form_table'] ?? '') === 'users_reviews' && str_starts_with($fieldName, 'rating_')) { continue; }
         if ($isEmpty) {
             $values[$fieldName] = is_array($rawValue) ? [] : '';
-
-            if (!isset($defaultFieldNames[$fieldName])) {
-                $customValues[] = [
-                    'key' => $fieldName,
-                    'value' => $rawValue,
-                ];
-            }
 
             continue;
         }
@@ -612,13 +664,6 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
         }
 
         $values[$fieldName] = $rawValue;
-
-        if (!isset($defaultFieldNames[$fieldName])) {
-            $customValues[] = [
-                'key' => $fieldName,
-                'value' => $rawValue,
-            ];
-        }
 
         $label = strtolower(trim((string)$field['field_text']));
         $normalizedFieldName = strtolower(trim((string)$fieldName));
@@ -675,6 +720,10 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
             $errors[] = $exception->getMessage();
         }
     }
+
+    // Widget controls follow the same destination-column mapping as normal fields.
+    try { $values += submittedConfiguredWidgetFields($pdo, $form['fields'], $_POST['widget_fields'] ?? []); }
+    catch (RuntimeException $ex) { $errors[] = $ex->getMessage(); }
 
     // Save values submitted by controls rendered inside configured Custom HTML fields.
     // Verify the field ID against this form; do not require a particular PHP filename.
@@ -784,12 +833,13 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
             'inquiry_archived' => 0,
             'inquiry_notes' => '',
             'inquiry_form' => (string)$form['form_name'],
-            'inquiry_content' => json_encode($values, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
+            'inquiry_content' => json_encode($matched, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
             'date_submitted' => date('YmdHis'),
             'url_origin' => substr((string)($_SERVER['HTTP_REFERER'] ?? ''), 0, 255),
         ];
         $matched = array_replace($matched, array_intersect_key($systemValues, array_flip($writableColumns)));
-        $profileReview = $profileMemberId !== null && $shortcode === 'listing_write_review';
+        $profileReview = $profileMemberId !== null && $destinationTable === 'users_reviews';
+        if ($destinationTable === 'users_reviews' && !$profileReview) throw new RuntimeException('A review requires a valid member.');
         $profileLead = $profileMemberId !== null && $shortcode === 'bootstrap_get_match';
         if ($profileReview || $profileLead) {
             $check = $pdo->prepare('SELECT user_id FROM users_data WHERE user_id=? AND active=2');
@@ -846,6 +896,7 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
         }
 
         $pdo->commit();
+        commitConfiguredFormUploads();
     } catch (Throwable $exception) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
@@ -855,7 +906,10 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
         return ['ok' => false, 'message' => 'Your message could not be saved. Please try again.'];
     }
 
-    return ['ok' => true, 'message' => $shortcode === 'newsletter_modal_signup' ? 'Thank you! Your newsletter signup has been saved.' : 'Thank you! Your message has been sent successfully.'];
+    require_once __DIR__.'/email_templates.php';
+    emailFormNotifications($pdo, $form, $emailValue, $values);
+
+    return ['ok'=>true, 'message'=>trim((string)($submissionSettings['success_message'] ?? '')) ?: ($shortcode === 'newsletter_modal_signup' ? 'Thank you! Your newsletter signup has been saved.' : 'Thank you! Your message has been sent successfully.'), 'mode'=>$submissionSettings['after_submit'] ?? 'alert'];
 }
 
 function renderPublicLoginForm(PDO $pdo, string $shortcode, string $csrfToken, string $email = '', ?string $action = null): string
@@ -870,14 +924,13 @@ function renderPublicLoginForm(PDO $pdo, string $shortcode, string $csrfToken, s
     if (
         !$form
         || (
-            ($form['form_action_type'] ?? '') !== 'login'
-            && $shortcodeKey !== 'member_login'
+            !publicFormIsLogin($form, $shortcodeKey)
         )
     ) {
         return '<div class="login-message" role="alert">The Member Login Form is not available. Please create it in Admin → Toolbox → Form Manager.</div>';
     }
 
-    $html = '<form class="public-login-form" method="post" action="' . e($action ?? ($_SERVER['PHP_SELF'] ?? '')) . '">';
+    $html = '<form'.configuredFormAttributes($form, 'public-login-form', $action ?? ($_SERVER['PHP_SELF'] ?? ''), $form['form_name']).' method="post">';
     $html .= '<input type="hidden" name="public_form_shortcode" value="' . e($shortcodeKey) . '">';
     $html .= '<input type="hidden" name="csrf_token" value="' . e($csrfToken) . '">';
     $html .= '<div class="public-form-honeypot" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden;"><label>Leave this field empty<input type="text" name="website_address" tabindex="-1" autocomplete="off" data-fake-filler-ignore="true" hidden></label></div>';
@@ -904,7 +957,7 @@ function renderPublicLoginForm(PDO $pdo, string $shortcode, string $csrfToken, s
         if ($type === 'submit') {
             $buttonMeta = json_decode((string)($field['json_meta'] ?? ''), true);
             if (!empty($buttonMeta['adminOnly'])) continue;
-            $html .= '<button class="login-submit" type="submit">' . e($label) . '</button>';
+            $html .= '<button class="login-submit" type="submit">' . e(in_array(strtolower(trim($label)), ['', 'submit message'], true) ? 'Login' : $label) . '</button>';
             continue;
         }
 
@@ -1027,7 +1080,7 @@ function renderPublicLoginForm(PDO $pdo, string $shortcode, string $csrfToken, s
         $html .= '</div>';
     }
 
-    $html .= '</form>';
+    $html .= '</form>'.configuredFormStyleScript($form);
 
     return $html;
 }
@@ -1057,8 +1110,7 @@ function processPublicLoginSubmission(PDO $pdo, string $shortcode): array
     if (
         !$form
         || (
-            ($form['form_action_type'] ?? '') !== 'login'
-            && $shortcodeKey !== 'member_login'
+            !publicFormIsLogin($form, $shortcodeKey)
         )
     ) {
         return ['ok' => false, 'message' => 'The Member Login Form is currently unavailable.'];
@@ -1133,5 +1185,7 @@ function processPublicLoginSubmission(PDO $pdo, string $shortcode): array
 
     $lastLogin->execute([date('YmdHis'), (int)$member['user_id']]);
 
+    require_once __DIR__.'/email_templates.php';
+    emailFormNotifications($pdo, $form, (string)$member['email'], [], (int)$member['user_id']);
     return ['ok' => true, 'message' => 'Login successful.'];
 }

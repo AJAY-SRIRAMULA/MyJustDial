@@ -25,7 +25,7 @@ $fieldQuery = $pdo->prepare(
      ORDER BY field_order, field_id'
 );
 $fieldQuery->execute([$form['form_name']]);
-$fields = $fieldQuery->fetchAll();
+$fields = uniqueConfiguredFormFields($fieldQuery->fetchAll(PDO::FETCH_ASSOC));
 
 $fieldData = [
     'countries' => [],
@@ -476,7 +476,7 @@ $renderField = static function (array $field) use ($fieldData, $sanitizeCustomHt
             . 'name="' . $name . '" '
             . 'placeholder="' . $placeholder . '"'
             . $inputValue
-            . $disabled
+            . ($inputType === 'file' ? '' : $disabled)
             . '>';
     }
 
