@@ -13,7 +13,7 @@ function memberLeadSettings(PDO $pdo): array
 
 function memberLeadStatuses(): array
 {
-    return ['Accepted','Follow-Up','Matched','Unmatched','Bad Lead','Closed','Sold Out'];
+    return ['Accepted','Declined','Follow-Up','Matched','Unmatched','Bad Lead','Closed','Sold Out'];
 }
 
 function memberLeadAddMatch(PDO $pdo, int $leadId, int $memberId, string $type, string $source, string $price = '0'): void

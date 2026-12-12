@@ -108,6 +108,7 @@
 .ml-page .ml-follow-up { color: #1e619b; background: #e8f1fa; border-color: #c6dbeb; }
 .ml-page .ml-matched { color: #0b5954; }
 .ml-page .ml-unmatched { color: #8a5d0a; background: #fff4da; border-color: #ecdbaf; }
+.ml-page .ml-declined,
 .ml-page .ml-bad-lead { color: #a92d22; background: #f9ecea; border-color: #edc9c4; }
 .ml-page .ml-closed { color: #5e5b57; background: #f0efed; border-color: #d8d4ce; }
 .ml-page .ml-sold-out { color: #922a68; background: #f8edf4; border-color: #e8ccdd; }
@@ -134,6 +135,7 @@
 .ml-status-option::before { content: '●'; font-size: .8em; color: var(--ml-teal); }
 .ml-status-option.ml-follow-up::before { color: #1e619b; }
 .ml-status-option.ml-unmatched::before { color: #8a5d0a; }
+.ml-status-option.ml-declined::before,
 .ml-status-option.ml-bad-lead::before { color: #a92d22; }
 .ml-status-option.ml-closed::before { color: #5e5b57; }
 .ml-status-option.ml-sold-out::before { color: #922a68; }

@@ -22,9 +22,17 @@ if (publicFormIsLogin($form, $reference)) {
             $target = filter_var($_POST['review_target_member'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
             if (!$target) $result = ['ok'=>false,'message'=>'Select a member to review.'];
             else $result = processPublicFormSubmission($pdo, $reference, $target);
+        } elseif (isset($_POST['lead_signature']) || (publicFormTargetsLeads($form) && isset($_POST['review_target_member']))) {
+            $target = filter_var($_POST['review_target_member'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+            $signature = $_POST['lead_signature'] ?? null;
+            if (!$target || !publicFormTargetsLeads($form) || !is_string($signature)
+                || !hash_equals(profileLeadSignature($form, $target), $signature)) {
+                $result = ['ok'=>false,'message'=>'Refresh the listing and send your message again.'];
+            } else {
+                $result = processPublicFormSubmission($pdo, $reference, $target);
+            }
         } else {
-            $target = $reference === 'bootstrap_get_match' ? filter_var($_POST['review_target_member'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) : null;
-            $result = processPublicFormSubmission($pdo, $reference, $target ?: null);
+            $result = processPublicFormSubmission($pdo, $reference);
         }
     }
 }

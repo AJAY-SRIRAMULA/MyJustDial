@@ -240,6 +240,12 @@ function getPublicFormByShortcode(PDO $pdo, string $shortcode): ?array
         }
     }
 
+    $form['fields'] = publicFieldsByFormName($pdo, $form['form_name']);
+    return $form;
+}
+
+function publicFieldsByFormName(PDO $pdo, string $formName): array
+{
     $fields = $pdo->prepare(
         'SELECT *
          FROM form_fields
@@ -247,10 +253,19 @@ function getPublicFormByShortcode(PDO $pdo, string $shortcode): ?array
          ORDER BY field_order, field_id'
     );
 
-    $fields->execute([$form['form_name']]);
-    $form['fields'] = uniqueConfiguredFormFields($fields->fetchAll(PDO::FETCH_ASSOC));
+    $fields->execute([$formName]);
+    return uniqueConfiguredFormFields($fields->fetchAll(PDO::FETCH_ASSOC));
+}
 
-    return $form;
+function publicFormTargetsLeads(array $form): bool
+{
+    return trim((string)($form['form_table'] ?? '')) === 'leads';
+}
+
+function profileLeadSignature(array $form, int $memberId): string
+{
+    $_SESSION['profile_lead_key'] ??= bin2hex(random_bytes(32));
+    return hash_hmac('sha256', $form['form_id'].':'.$memberId, $_SESSION['profile_lead_key']);
 }
 
 function publicFormFieldType(array $field): string
@@ -331,6 +346,21 @@ function configuredFormReplacement(array $form, array $notice): string
     return '<script>(function(){const data='.$data.';function replace(){const target=document.getElementById(data[0]);if(!target)return;const message=document.createElement("div");message.setAttribute("role","status");message.textContent=data[1];target.replaceChildren(message);}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",replace,{once:true});else replace();})();</script>';
 }
 
+// Use the listing owner's plan, including when the visitor is another member.
+function reviewRatingVisibilitySql(): string
+{
+    return "COALESCE((SELECT m.value FROM users_meta m WHERE m.`database`='subscription_types'
+        AND m.database_id=u.subscription_id AND m.`key`='hide_reviews_rating_options'
+        ORDER BY m.meta_id DESC LIMIT 1),'0')";
+}
+
+function reviewRatingsHidden(PDO $pdo, int $owner): bool
+{
+    $query = $pdo->prepare('SELECT '.reviewRatingVisibilitySql().' FROM users_data u WHERE u.user_id=?');
+    $query->execute([$owner]);
+    return (string)$query->fetchColumn() === '1';
+}
+
 function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken, ?string $submitAction = null, bool $memberPostCategories = false, ?array $embeddedFields = null): string
 {
     if (in_array($shortcode, ['website_newsletter_signup_form', '[form=website_newsletter_signup_form]', '[form=newsletter_modal_signup]'], true)) {
@@ -357,7 +387,10 @@ function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken, ?strin
         $html .= '<div class="public-form-honeypot" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden;"><label>Leave this field empty<input type="text" name="website_address" tabindex="-1" autocomplete="off" data-fake-filler-ignore="true" hidden></label></div>';
     }
 
+    $hideRatings = ($form['form_table'] ?? '') === 'users_reviews' && !empty($GLOBALS['managed_profile_target'])
+        && reviewRatingsHidden($pdo, (int)$GLOBALS['managed_profile_target']);
     foreach ($embeddedFields ?? $form['fields'] as $field) {
+        if ($hideRatings && str_starts_with(trim((string)$field['field_name']), 'rating_')) continue;
         if ((string)($field['field_input_view'] ?? '1') === '0') {
             continue;
         }
@@ -540,12 +573,18 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
 
     if (publicFormIsLogin($form, $shortcode)) return ['ok'=>false, 'message'=>'Use the authentication handler for this form.'];
 
-    if ($profileMemberId !== null && $shortcode === 'bootstrap_get_match') {
+    if ($profileMemberId !== null && publicFormTargetsLeads($form)) {
         require_once __DIR__.'/membership_runtime.php';
         $targetPlan = $pdo->prepare('SELECT subscription_id FROM users_data WHERE user_id=? AND active=2');
         $targetPlan->execute([$profileMemberId]);
         $planId = $targetPlan->fetchColumn();
         if ($planId === false || !membershipProfileMessagesAllowed($pdo, (int)$planId)) return ['ok'=>false,'message'=>'This member is not accepting messages.'];
+    }
+    $hideRatings = $profileMemberId !== null && ($form['form_table'] ?? '') === 'users_reviews'
+        && reviewRatingsHidden($pdo, $profileMemberId);
+    if ($hideRatings) {
+        $form['fields'] = array_filter($form['fields'], static fn($field) =>
+            !str_starts_with(trim((string)$field['field_name']), 'rating_'));
     }
     $submissionSettings = publicFormSettings($pdo, $form);
     if (($submissionSettings['after_submit'] ?? '') === 'member') return ['ok'=>false,'message'=>'Use the dedicated authenticated member or post editing page for this form.'];
@@ -821,6 +860,12 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
         if (preg_match('/^(admin|bd_api|users_meta$|forms$|form_fields$|users_data$|subscription|membership|data_widgets|website_)/i', $destinationTable)) {
             throw new RuntimeException('This destination is not permitted for public inquiries.');
         }
+        if ($hideRatings) {
+            // Also discard rating values supplied through custom widget controls.
+            foreach (array_keys($values) as $key) {
+                if (str_starts_with((string)$key, 'rating_')) unset($values[$key]);
+            }
+        }
         [$matched, $unmatched] = splitDestinationFields($writableColumns, $destinationKey, $values);
         $aliases = ['inquiry_email' => 'email', 'phone' => 'phone_number', 'enter_a_message' => 'comments'];
         foreach ($destinationTable === 'form_inquiries' ? $aliases : [] as $source => $target) {
@@ -843,7 +888,10 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
         $matched = array_replace($matched, array_intersect_key($systemValues, array_flip($writableColumns)));
         $profileReview = $profileMemberId !== null && $destinationTable === 'users_reviews';
         if ($destinationTable === 'users_reviews' && !$profileReview) throw new RuntimeException('A review requires a valid member.');
-        $profileLead = $profileMemberId !== null && $shortcode === 'bootstrap_get_match';
+        $profileLead = $profileMemberId !== null && $destinationTable === 'leads';
+        if ($profileLead !== ($profileMemberId !== null && publicFormTargetsLeads($form))) {
+            throw new RuntimeException('The form destination changed. Refresh the page and try again.');
+        }
         $leadSettings = null;
         $invalidLeadEmails = 0;
         if ($destinationTable === 'leads') {

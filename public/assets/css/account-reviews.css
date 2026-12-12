@@ -1,0 +1,36 @@
+.reviews .lead-filters select:nth-child(2) { width:112px }
+.reviews .lead-grid table { min-width:680px }
+.reviews .lead-grid tr>:is(th,td) { display:table-cell; vertical-align:middle; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.reviews .lead-grid th:nth-child(1) { width:8.7% }
+.reviews .lead-grid th:nth-child(2) { width:14.9% }
+.reviews .lead-grid th:nth-child(3) { width:28.4% }
+.reviews .lead-grid th:nth-child(4) { width:22.8% }
+.reviews .lead-grid th:nth-child(5) { width:11.6% }
+.reviews .lead-grid th:nth-child(6) { width:13.6% }
+.reviews .lead-grid td:last-child a { font-weight:600 }
+.reviews .lead-badge[data-status="Pending"] { background:#fcf0dc; color:#925112 }
+.review-stars { color:#ffcb00; font-size:17px; display:inline-flex; gap:1px; vertical-align:middle }
+.review-empty { text-align:center }
+.review-back { display:inline-block; padding:9px 13px; border-radius:8px; text-decoration:none; color:white; background:#292929; line-height:16px; margin-bottom:9px }
+.review-card { background:#f4f4f4; border:1px solid #efefef; padding:18px 35px 35px; min-height:302px; border-radius:10px; display:grid; grid-template-columns:minmax(0,1fr) 22.6%; gap:20px; overflow-wrap:anywhere }
+.review-card header { margin-top:4px; line-height:20px }
+.review-card h2 { font-size:21px; margin:12px 0 24px; color:#414141; text-transform:capitalize }
+.review-ratings { display:grid; grid-template-columns:repeat(2, 280px); gap:12px 25px; font-size:17px; line-height:22px }
+.review-ratings>div { display:flex; justify-content:space-between; align-items:center; gap:6px }
+.review-ratings .review-stars { gap:7px; font-size:20px }
+.review-card p { font-size:17px; font-style:italic; line-height:1.5; margin:26px 0 0; white-space:pre-wrap }
+.review-controls button { display:block; width:100%; border:0; border-radius:14px; background:#10856e; color:white; font-size:18px; height:52px; margin-bottom:6px; cursor:pointer }
+.review-controls button[value="delete"] { background:#d9534f }
+.review-controls button:enabled:hover,.review-back:hover { filter:brightness(.9) }
+.review-controls button:disabled { cursor:not-allowed }
+.review-controls small { display:block; padding-top:4px; color:#575e65 }
+@media(max-width:1320px) {
+    .review-ratings { grid-template-columns:minmax(0,280px) }
+    .review-card { padding:18px }
+}
+@media(max-width:760px) {
+    .review-card { grid-template-columns:1fr }
+    .review-ratings>div { flex-wrap:wrap }
+    .reviews .lead-grid th:first-child { width:14% }
+    .reviews .lead-grid th:nth-child(3) { width:23.1% }
+}

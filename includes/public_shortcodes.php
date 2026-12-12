@@ -17,11 +17,10 @@ function renderFormReferences(PDO $pdo, string $html): string
         static $active = [];
         global $config;
         $reference = $match[1];
-        // Preserve the existing member-targeted lead submission route for sidebar forms.
-        if (!empty($GLOBALS['sidebar_shortcode_scope']) && !empty($GLOBALS['managed_profile_target']) && $reference === 'website_lead_form_get_matched') $reference = 'bootstrap_get_match';
-        if ($reference === 'bootstrap_get_match' && isset($GLOBALS['sidebar_profile_context']['showMessages']) && !$GLOBALS['sidebar_profile_context']['showMessages']) return '';
         $form = getPublicFormByShortcode($pdo, $reference);
         if (!$form) return '<div class="contact-form-alert contact-form-alert-error">Form unavailable.</div>';
+        $leadTarget = publicFormTargetsLeads($form) ? (int)($GLOBALS['managed_profile_target'] ?? 0) : 0;
+        if ($leadTarget && !($GLOBALS['sidebar_profile_context']['showMessages'] ?? true)) return '';
         if (isset($GLOBALS['managed_form_context']) && is_callable($GLOBALS['managed_form_context'])) {
             $contextOutput = ($GLOBALS['managed_form_context'])($form, $reference);
             if ($contextOutput !== null) return $contextOutput;
@@ -63,18 +62,40 @@ function renderFormReferences(PDO $pdo, string $html): string
                 if (!empty($GLOBALS['managed_profile_target'])) {
                     $selector = '<input type="hidden" name="review_target_member" value="'.(int)$GLOBALS['managed_profile_target'].'">';
                 } else {
-                $members = $pdo->query('SELECT user_id, first_name, last_name, company FROM users_data WHERE active=2 ORDER BY company, first_name, user_id');
+                $members = $pdo->query('SELECT user_id, first_name, last_name, company, '.reviewRatingVisibilitySql().'
+                    AS hide_ratings FROM users_data u WHERE active=2 ORDER BY company, first_name, user_id');
                 $selector = '<div class="public-form-field"><label>Member to review</label><select name="review_target_member" required><option value="">Select a member</option>';
                 foreach ($members as $member) {
                     $name = trim($member['company'] ?? '') ?: trim($member['first_name'].' '.$member['last_name']);
-                    $selector .= '<option value="'.(int)$member['user_id'].'">'.e($name ?: 'Member '.(int)$member['user_id']).'</option>';
+                    $selector .= '<option value="'.(int)$member['user_id'].'" data-hide-ratings="'.(int)$member['hide_ratings'].'">'.e($name ?: 'Member '.(int)$member['user_id']).'</option>';
                 }
                 $selector .= '</select></div>';
+                $ratingScript = <<<'HTML'
+<script>
+(() => {
+    const select = document.currentScript.closest('form').querySelector('select[name="review_target_member"]');
+    if (!select) return;
+    const sync = () => {
+        const hide = select.selectedOptions[0]?.dataset.hideRatings === '1';
+        select.form.querySelectorAll('.profile-rating-row').forEach(row => {
+            row.dataset.initialDisplay ??= row.style.display;
+            row.style.display = hide ? 'none' : row.dataset.initialDisplay;
+            row.querySelectorAll('input').forEach(input => input.disabled = hide);
+        });
+    };
+    select.addEventListener('change', sync);
+    sync();
+})();
+</script>
+HTML;
+                $body = preg_replace_callback('~</form>~i', fn($m) => $ratingScript.$m[0], $body, 1);
                 }
                 $body = preg_replace_callback('/(<form\b[^>]*>)/i', fn($m) => $m[1].$selector, $body, 1);
             }
-            if (!$login && $reference === 'bootstrap_get_match' && !empty($GLOBALS['managed_profile_target'])) {
-                $body = preg_replace_callback('/(<form\b[^>]*>)/i', fn($m) => $m[1].'<input type="hidden" name="review_target_member" value="'.(int)$GLOBALS['managed_profile_target'].'">', $body, 1);
+            if (!$login && $leadTarget > 0) {
+                $targetFields = '<input type="hidden" name="review_target_member" value="'.$leadTarget.'">'
+                    .'<input type="hidden" name="lead_signature" value="'.profileLeadSignature($form, $leadTarget).'">';
+                $body = preg_replace_callback('/(<form\b[^>]*>)/i', fn($m) => $m[1].$targetFields, $body, 1);
             }
             $return = (string)($_SERVER['REQUEST_URI'] ?? '');
             $body = preg_replace_callback('/(<form\b[^>]*>)/i', fn($m) => $m[1].'<input type="hidden" name="return_path" value="'.e($return).'">', $body, 1);

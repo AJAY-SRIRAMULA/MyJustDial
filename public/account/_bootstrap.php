@@ -58,6 +58,9 @@ function memberAccountHeader(array $member, string $section, array $config, bool
     require_once __DIR__.'/../../includes/menu_manager.php';
     $base = $config['base_url'];
     $accountMenu = mmPublic($pdo, 'member_account_menu', $base);
+    $reviewCount = $pdo->prepare('SELECT COUNT(*) FROM users_reviews WHERE user_id=? AND review_status=0');
+    $reviewCount->execute([(int)$member['user_id']]);
+    $pendingReviews = (int)$reviewCount->fetchColumn();
     $links = [
         'home' => $base . '/public/account/home.php',
         'contact' => $base . '/public/account/contact.php',
@@ -79,6 +82,8 @@ function memberAccountHeader(array $member, string $section, array $config, bool
         <link rel="stylesheet" href="https://cdn.ckeditor.com/ckeditor5/48.5.1/ckeditor5.css">
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
         <?php if ($section === 'posts'): ?><link rel="stylesheet" href="<?= e($base) ?>/public/assets/css/member-posts.css"><?php endif; ?>
+        <?php if (in_array($section, ['leads','reviews'], true)): ?><link rel="stylesheet" href="<?= e($base) ?>/public/assets/css/account-leads.css"><?php endif; ?>
+        <?php if ($section === 'reviews'): ?><link rel="stylesheet" href="<?= e($base) ?>/public/assets/css/account-reviews.css"><?php endif; ?>
     </head>
     <body class="member-account-body">
     <?php $accountFlash = getFlash(); ?>
@@ -118,14 +123,14 @@ function memberAccountHeader(array $member, string $section, array $config, bool
                 <a class="change-plan" href="<?= e($base) ?>/public/membership.php?change=1">Change Membership Plan</a>
             </div>
             <a href="<?= e($links['home']) ?>" class="<?= $section === 'home' ? 'selected' : '' ?>"><i class="fa fa-home"></i> My Dashboard</a>
-            <details class="member-sidebar-group" open><summary><i class="fa fa-id-card"></i> Manage Listing <i class="fa fa-caret-down member-sidebar-caret"></i></summary>
+            <details class="member-sidebar-group"<?= in_array($section, ['leads','reviews'], true) ? '' : ' open' ?>><summary><i class="fa fa-id-card"></i> Manage Listing <i class="fa fa-caret-down member-sidebar-caret"></i></summary>
                 <a href="<?= e($links['contact']) ?>" class="<?= $section === 'contact' ? 'selected' : '' ?>">– Contact Details</a>
                 <?php if (in_array(true, $member['photo_permissions'], true)): ?><a href="<?= e($links['profile']) ?>" class="<?= $section === 'profile' ? 'selected' : '' ?>">– Profile Photo</a><?php endif; ?>
                 <?php if (membershipAccountSectionEnabled($member['dashboard_settings'], 'listing')): ?><a href="<?= e($links['listing']) ?>" class="<?= $section === 'listing' ? 'selected' : '' ?>">– Listing Details</a><?php endif; ?>
                 <?php if (membershipAccountSectionEnabled($member['dashboard_settings'], 'about')): ?><a href="<?= e($links['about']) ?>" class="<?= $section === 'about' ? 'selected' : '' ?>">– About Me</a><?php endif; ?>
             </details>
-            <a href="<?= e($base) ?>/public/search.php"><i class="fa fa-check-square-o"></i> Manage Leads</a>
-            <a href="<?= e($base) ?>/public/search.php"><i class="fa fa-star-o"></i> Manage Reviews</a>
+            <a href="<?= e($base) ?>/public/account/leads.php<?= $isAdminPreview ? '?admin_member=' . (int)$member['user_id'] : '' ?>"><i class="fa fa-check-square-o"></i> Manage Leads</a>
+            <a href="<?= e($base) ?>/public/account/reviews.php<?= $isAdminPreview ? '?admin_member=' . (int)$member['user_id'] : '' ?>"><i class="fa fa-star-o"></i> Manage Reviews<?php if ($pendingReviews): ?> <span class="member-sidebar-count"><?= $pendingReviews ?></span><?php endif; ?></a>
             <details class="member-sidebar-group"><summary><i class="fa fa-bookmark"></i> My Favorites <i class="fa fa-caret-down member-sidebar-caret"></i></summary><a href="<?= e($base) ?>/public/search.php">Browse Directory</a></details>
             <?php foreach(memberPostTypes($pdo,$member) as $pt): if(!$pt['post']) continue; $postRoute=memberPostTypeUrl($pt,'view',$isAdminPreview?['admin_member'=>(int)$member['user_id']]:[]); ?>
             <a href="<?= e($base . $postRoute) ?>"><i class="fa fa-<?= $pt['system_name']==='event'?'calendar':'pencil' ?>"></i> <?= e($pt['label']) ?> <span class="member-sidebar-count"><?= (int)$pt['count'] ?></span></a>
@@ -134,7 +139,7 @@ function memberAccountHeader(array $member, string $section, array $config, bool
         </aside>
         <main class="member-account-main">
             <?php if ($accountFlash): ?><div class="member-account-alert <?= e($accountFlash['type']) ?>"><?= e($accountFlash['message']) ?></div><?php endif; ?>
-<?php if (!in_array($section,['membership','posts'],true) && membershipDashboardEnabled($member['dashboard_settings'], 'show_dashboard_steps')): ?>
+<?php if (!in_array($section,['membership','posts','leads','reviews'],true) && membershipDashboardEnabled($member['dashboard_settings'], 'show_dashboard_steps')): ?>
             <div class="member-section-tabs">
                 <a class="<?= $section === 'contact' ? 'active' : 'complete' ?>" href="<?= e($links['contact']) ?>"><i class="fa fa-check-circle-o"></i> Contact Details</a>
                 <?php if (in_array(true, $member['photo_permissions'], true)): ?><a class="<?= $section === 'profile' ? 'active' : 'pending' ?>" href="<?= e($links['profile']) ?>"><i class="fa fa-picture-o"></i> Profile Photo</a><?php endif; ?>
