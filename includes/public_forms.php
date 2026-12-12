@@ -331,7 +331,7 @@ function configuredFormReplacement(array $form, array $notice): string
     return '<script>(function(){const data='.$data.';function replace(){const target=document.getElementById(data[0]);if(!target)return;const message=document.createElement("div");message.setAttribute("role","status");message.textContent=data[1];target.replaceChildren(message);}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",replace,{once:true});else replace();})();</script>';
 }
 
-function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken, ?string $submitAction = null, bool $memberPostCategories = false): string
+function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken, ?string $submitAction = null, bool $memberPostCategories = false, ?array $embeddedFields = null): string
 {
     if (in_array($shortcode, ['website_newsletter_signup_form', '[form=website_newsletter_signup_form]', '[form=newsletter_modal_signup]'], true)) {
         $shortcode = 'newsletter_modal_signup';
@@ -348,13 +348,16 @@ function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken, ?strin
         $settingsQuery->execute([$form['form_id']]);
         $settings = json_decode((string)$settingsQuery->fetchColumn(), true) ?: [];
     }
-    $html = '<form'.configuredFormAttributes($form, 'public-dynamic-form', $submitAction ?? ($_SERVER['REQUEST_URI'] ?? ''), $form['form_name']).' method="post" enctype="multipart/form-data">';
+    $html = '';
+    if ($embeddedFields === null) {
+        $html = '<form'.configuredFormAttributes($form, 'public-dynamic-form', $submitAction ?? ($_SERVER['REQUEST_URI'] ?? ''), $form['form_name']).' method="post" enctype="multipart/form-data">';
 
-    $html .= '<input type="hidden" name="public_form_shortcode" value="' . e(preg_match('/^\\[form=([a-zA-Z0-9\_-]+)\\]$/', trim($shortcode), $shortcodeMatches) ? $shortcodeMatches[1] : $shortcode) . '">';
-    $html .= '<input type="hidden" name="csrf_token" value="' . e($csrfToken) . '">';
-    $html .= '<div class="public-form-honeypot" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden;"><label>Leave this field empty<input type="text" name="website_address" tabindex="-1" autocomplete="off" data-fake-filler-ignore="true" hidden></label></div>';
+        $html .= '<input type="hidden" name="public_form_shortcode" value="' . e(preg_match('/^\\[form=([a-zA-Z0-9\_-]+)\\]$/', trim($shortcode), $shortcodeMatches) ? $shortcodeMatches[1] : $shortcode) . '">';
+        $html .= '<input type="hidden" name="csrf_token" value="' . e($csrfToken) . '">';
+        $html .= '<div class="public-form-honeypot" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden;"><label>Leave this field empty<input type="text" name="website_address" tabindex="-1" autocomplete="off" data-fake-filler-ignore="true" hidden></label></div>';
+    }
 
-    foreach ($form['fields'] as $field) {
+    foreach ($embeddedFields ?? $form['fields'] as $field) {
         if ((string)($field['field_input_view'] ?? '1') === '0') {
             continue;
         }
@@ -496,7 +499,8 @@ function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken, ?strin
                 default => 'text'
             };
 
-            $html .= '<input class="' . e($settings['input_class'] ?? '') . '" id="' . e($id) . '" type="' . e($inputType) . '" name="' . $inputName . '" value="' . e($value) . '" placeholder="' . e($placeholder) . '"' . $requiredAttribute . '>';
+            $step = $embeddedFields !== null && in_array($type, ['number', 'price'], true) ? ' step="any"' : '';
+            $html .= '<input class="' . e($settings['input_class'] ?? '') . '" id="' . e($id) . '" type="' . e($inputType) . '" name="' . $inputName . '" value="' . e($value) . '" placeholder="' . e($placeholder) . '"' . $step . $requiredAttribute . '>';
         }
 
         if ($help !== '') {
@@ -506,7 +510,7 @@ function renderPublicForm(PDO $pdo, string $shortcode, string $csrfToken, ?strin
         $html .= '</div>';
     }
 
-    $html .= '</form>'.configuredFormStyleScript($form);
+    if ($embeddedFields === null) $html .= '</form>'.configuredFormStyleScript($form);
 
     return $html;
 }
@@ -809,9 +813,8 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
         return ['ok' => false, 'message' => 'Customized form fields could not be saved. Please try again later.'];
     }
 
+    $leadVisitorLock = null;
     try {
-        $pdo->beginTransaction();
-
         [$destinationTable, $destinationKey, $writableColumns] = configuredFormDestination(
             $pdo, (string)$form['form_name'], 'form_inquiries', 'inquiry_id'
         );
@@ -841,6 +844,30 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
         $profileReview = $profileMemberId !== null && $destinationTable === 'users_reviews';
         if ($destinationTable === 'users_reviews' && !$profileReview) throw new RuntimeException('A review requires a valid member.');
         $profileLead = $profileMemberId !== null && $shortcode === 'bootstrap_get_match';
+        $leadSettings = null;
+        $invalidLeadEmails = 0;
+        if ($destinationTable === 'leads') {
+            require_once __DIR__ . '/member_leads.php';
+            $leadSettings = memberLeadSettings($pdo);
+            $originIp = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+            if ($leadSettings['visitor_limit'] && filter_var($originIp, FILTER_VALIDATE_IP)) {
+                $lockName = 'mjd_lead_' . substr(hash('sha256', $originIp), 0, 48);
+                $lock = $pdo->prepare('SELECT GET_LOCK(?, 3)');
+                $lock->execute([$lockName]);
+                if ((int)$lock->fetchColumn() !== 1) throw new RuntimeException('Lead submission lock unavailable.');
+                $leadVisitorLock = $lockName;
+                $recent = $pdo->prepare('SELECT COUNT(*) FROM leads WHERE origin_ip=? AND date_added>=?');
+                $recent->execute([$originIp,date('YmdHis', time() - 86400)]);
+                if ((int)$recent->fetchColumn() >= (int)$leadSettings['visitor_limit']) {
+                    return ['ok'=>false,'message'=>'You have reached the lead submission limit. Please try again later.'];
+                }
+            }
+            $matched = array_replace($matched, [
+                'token'=>bin2hex(random_bytes(16)), 'date_added'=>date('YmdHis'), 'status'=>'New',
+                'formname'=>$form['form_name'], 'origin_ip'=>$originIp,
+                'url_from'=>substr((string)($_SERVER['HTTP_REFERER'] ?? ''),0,255),
+            ]);
+        }
         if ($profileReview || $profileLead) {
             $check = $pdo->prepare('SELECT user_id FROM users_data WHERE user_id=? AND active=2');
             $check->execute([$profileMemberId]);
@@ -855,9 +882,12 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
             if ($profileReview && $destinationTable === 'users_reviews') { foreach ($matched as $k=>$v) if (str_starts_with($k,'rating_') && !in_array((string)$v,['1','2','3','4','5'],true)) throw new RuntimeException('Invalid review rating.'); }
             $unmatched['__profile_member_id'] = (string)$profileMemberId;
         }
+        $pdo->beginTransaction();
         $inquiryId = insertDynamicDestination($pdo, [$destinationTable, $destinationKey, $writableColumns], $matched, null, $profileReview);
         if ($profileLead && $destinationTable === 'leads') {
-            $pdo->prepare("INSERT INTO lead_matches (lead_id,user_id,lead_matched,lead_points,lead_match_notes,lead_status,match_price,lead_token,lead_matched_by,lead_viewed,lead_type,lead_distance,lead_rating,lead_chosen,lead_response,lead_accepted,lead_updated) VALUES (?,?,?,0,'',0,0,?,'website','','direct','','',0,'','','')")->execute([$inquiryId,$profileMemberId,date('YmdHis'),bin2hex(random_bytes(16))]);
+            memberLeadAddMatch($pdo,$inquiryId,$profileMemberId,'direct','website');
+        } elseif ($leadSettings !== null) {
+            $invalidLeadEmails = memberLeadAutoMatch($pdo,$inquiryId,$matched,$leadSettings);
         }
         $customValues = [];
         foreach ($unmatched as $name => $value) {
@@ -904,10 +934,32 @@ function processPublicFormSubmission(PDO $pdo, string $shortcode, ?int $profileM
 
         error_log('Public form submission failed [dynamic-v4]: ' . $exception->getMessage());
         return ['ok' => false, 'message' => 'Your message could not be saved. Please try again.'];
+    } finally {
+        if ($leadVisitorLock !== null) {
+            try {
+                $release = $pdo->prepare('SELECT RELEASE_LOCK(?)');
+                $release->execute([$leadVisitorLock]);
+            } catch (PDOException $exception) {
+                error_log('Lead submission lock release failed.');
+            }
+        }
     }
 
     require_once __DIR__.'/email_templates.php';
     emailFormNotifications($pdo, $form, $emailValue, $values);
+    if ($invalidLeadEmails > 0 && !empty($leadSettings['notify_invalid'])) {
+        try {
+            require_once __DIR__ . '/public_website.php';
+            require_once __DIR__ . '/mailer.php';
+            $adminEmail = getPublicWebsiteSettings($pdo)['contact_email'];
+            if (filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
+                sendApplicationEmail($adminEmail, 'Lead matching skipped invalid member emails',
+                    "Lead #$inquiryId skipped $invalidLeadEmails eligible member(s) with an invalid email address.");
+            }
+        } catch (Throwable $exception) {
+            error_log('Lead matching notification could not be sent.');
+        }
+    }
 
     return ['ok'=>true, 'message'=>trim((string)($submissionSettings['success_message'] ?? '')) ?: ($shortcode === 'newsletter_modal_signup' ? 'Thank you! Your newsletter signup has been saved.' : 'Thank you! Your message has been sent successfully.'), 'mode'=>$submissionSettings['after_submit'] ?? 'alert'];
 }

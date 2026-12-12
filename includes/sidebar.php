@@ -42,7 +42,7 @@ $sidebarGroups = [
         'label' => 'Interactions',
         'icon' => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C6.2 3 2 6.7 2 11.5c0 2.2 1 4.1 2.7 5.6L4 21l4.5-2.1c1.1.4 2.3.6 3.5.6 5.8 0 10-3.7 10-8S17.8 3 12 3Z"/><circle cx="7.5" cy="11.5" r=".8"/><circle cx="12" cy="11.5" r=".8"/><circle cx="16.5" cy="11.5" r=".8"/></svg>',
         'items' => [
-            ['label' => 'Member Leads'],
+            ['label' => 'Member Leads', 'url' => $config['base_url'] . '/admin/member-leads.php', 'active' => $activeMenu === 'member-leads'],
             ['label' => 'Member Reviews'],
             ['label' => 'Post Comments'],
             ['label' => 'Private Chats']
@@ -107,6 +107,7 @@ $activeSidebarGroup = [
     'widgets' => 'toolbox',
     'dashboard' => 'dashboard',
     'members' => 'members',
+    'member-leads' => 'interactions',
     'website-settings' => 'settings',
 ][$activeMenu] ?? $activeMenu;
 ?>
